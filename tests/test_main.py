@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from _pytest.capture import CaptureFixture
 
-from version_bumper.__main__ import main
+from version_bumper.__main__ import Settings, main
 
 tests_dir = Path(__file__).parent
 tmp_dir = tests_dir / "tmp"
@@ -28,7 +28,7 @@ STARTING_VERSION_STR = "0.1.1a2.post1.dev2+foo0123"
 
 
 @contextmanager
-def unique_pyproject_toml(version_str: str = STARTING_VERSION_STR) -> Generator[str, None, None]:
+def unique_pyproject_toml(version_str: str = STARTING_VERSION_STR) -> Generator[str]:
     """
     A context manager for creating a temporary copy of "good_pyproject.toml" and giving it
     a known starting version.  This allows a test to do whatever they want with the file as
@@ -527,3 +527,59 @@ def test_unsupported_arguments(capsys: CaptureFixture[Any]) -> None:
     assert e.value.code == 2
     captured = capsys.readouterr()
     assert "Version Bumper: error: The following arguments are unrecognized/unsupported: ['--foobar']" in captured.err
+
+
+# settings
+
+
+def test_settings_help(capsys: CaptureFixture[Any]) -> None:
+    settings_obj = Settings(args=["--version"])
+    with settings_obj:
+        assert settings_obj.help() == 2
+    captured = capsys.readouterr()
+    assert "usage:" in captured.out
+
+
+def test_config_file_defaults(capsys: CaptureFixture[Any]) -> None:
+    """a config file's persist_keys values become parser defaults"""
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        unique_pyproject_toml(version_str=STARTING_VERSION_STR) as pyproject_filename,
+    ):
+        config_filepath = Path(tmp) / "version_bumper.toml"
+        config_filepath.write_text('[version_bumper]\nloglevel = "WARNING"\ndebug = false\n')
+        capsys.readouterr()  # clear captured output from setting version in unique_pyproject_toml
+        assert main(["--config", str(config_filepath), "get", "--text", "--pyproject", pyproject_filename]) == 0
+        captured = capsys.readouterr()
+        # WARNING level suppresses the INFO output, so nothing is written
+        assert captured.out == ""
+
+
+def test_save_config_roundtrip(capsys: CaptureFixture[Any]) -> None:
+    """--save-config-as saves persist_keys (including the pyproject Path) in a reloadable form"""
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        unique_pyproject_toml(version_str=STARTING_VERSION_STR) as pyproject_filename,
+    ):
+        config_filepath = Path(tmp) / "saved.toml"
+        capsys.readouterr()
+        assert (
+            main(
+                [
+                    "--save-config-as",
+                    str(config_filepath),
+                    "get",
+                    "--text",
+                    "--pyproject",
+                    pyproject_filename,
+                ]
+            )
+            == 0
+        )
+        data = config_filepath.read_text()
+        assert "pyproject_toml_path" in data
+        assert "loglevel" in data
+        # the saved config can be loaded back
+        assert main(["--config", str(config_filepath), "get", "--project", "--text"]) == 0
+        captured = capsys.readouterr()
+        assert f"{STARTING_VERSION_STR}\n" in captured.out

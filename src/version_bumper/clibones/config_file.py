@@ -77,8 +77,8 @@ class ConfigFile:
 
         try:
             return self.registered_formats[filepath.suffix][0](filepath)
-        except ValueError as ex:
-            raise ex
+        except ValueError:
+            raise
         except KeyError as ex:
             errmsg = f"No config file loader found for {filepath}"
             raise ValueError(errmsg) from ex
@@ -94,11 +94,11 @@ class ConfigFile:
         """
         if not isinstance(config_dict, dict):
             errmsg = f"The config file ({filepath}) must be a dictionary"  # type: ignore[unreachable]
-            raise ValueError(errmsg)
+            raise ValueError(errmsg)  # noqa: TRY004
         try:
             self.registered_formats[filepath.suffix][1](filepath, config_dict)
-        except ValueError as ex:
-            raise ex
+        except ValueError:
+            raise
         except KeyError as ex:
             errmsg = f"No config file saver found for {filepath}"
             raise ValueError(errmsg) from ex
@@ -139,9 +139,9 @@ class ConfigFile:
 
     @staticmethod
     def filter_keys(data: dict[str, Any], persist_keys: set[str], filtered_data: dict[str, Any]) -> dict[str, Any]:
-        for key in data:
+        for key, value in data.items():
             if key in persist_keys:
-                filtered_data[key] = data[key]
+                filtered_data[key] = value
         return filtered_data
 
     def save_config_file(self, settings: dict[str, Any]) -> None:
@@ -150,7 +150,9 @@ class ConfigFile:
             if self.persist_keys:
                 for key in self.persist_keys:
                     if key in settings:
-                        data[key] = settings[key]
+                        value = settings[key]
+                        # Path values are not serializable, so convert to str
+                        data[key] = str(value) if isinstance(value, Path) else value
 
             self.save(
                 filepath=self.save_config_filepath, config_dict={self.section_name or "missing section_name": data}

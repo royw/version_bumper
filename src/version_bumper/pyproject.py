@@ -47,16 +47,26 @@ class PyProject:
             with pyproject_toml_path.open(encoding="utf-8") as f:
                 doc: TOMLDocument = tomlkit.load(f)
                 for key_dot_notation in key_dot_notation_list:
+                    *parents, leaf = key_dot_notation.split(".")
                     field: Any = doc
-                    for key in key_dot_notation.split(".")[:-1]:
-                        field = field.get(key)
-                    field.update({"version": str(version)})
+                    for key in parents:
+                        field = field.get(key) if field is not None and hasattr(field, "get") else None
+                    if field is None:
+                        errmsg = f'Unable to save "{key_dot_notation}": table not found in "{pyproject_toml_path}"'
+                        raise ValueError(errmsg)
+                    field.update({leaf: str(version)})
 
             # write to a temporary file, then atomically "switch" it with the original using rename.
-            with tempfile.NamedTemporaryFile("wt", dir=pyproject_toml_path.parent, delete=False) as tf:
-                tf.write(tomlkit.dumps(doc))
-                temp_name = Path(tf.name)
-            temp_name.replace(pyproject_toml_path)
+            temp_name: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile("wt", dir=pyproject_toml_path.parent, delete=False) as tf:
+                    temp_name = Path(tf.name)
+                    tf.write(tomlkit.dumps(doc))
+                temp_name.replace(pyproject_toml_path)
+                temp_name = None
+            finally:
+                if temp_name is not None:
+                    temp_name.unlink(missing_ok=True)
         except FileNotFoundError as ex:
             errmsg = f'Unable to open "{pyproject_toml_path}" for saving - File not found.'
             raise FileNotFoundError(errmsg) from ex

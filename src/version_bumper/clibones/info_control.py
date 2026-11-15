@@ -68,9 +68,9 @@ class InfoControl:
             except (ImportError, importlib.metadata.PackageNotFoundError):
                 logger.warning(f"Could not get metadata for {self.app_package}")
                 try:
-                    return str(__import__(self.app_package).version)
+                    return str(__import__(self.app_package).__version__)
                 except (ImportError, AttributeError, ValueError):
-                    logger.warning(f"Could not import {self.app_package}.version")
+                    logger.warning(f"Could not import {self.app_package}.__version__")
         return InfoControl.DEFAULT_VERSION
 
     def _load_longhelp(self) -> str:

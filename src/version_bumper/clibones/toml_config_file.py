@@ -28,7 +28,13 @@ class TomlConfigFile(ConfigFileBase):
     @staticmethod
     def save(filepath: Path, config_dict: dict[str, Any]) -> None:
         # write to temporary file then atomically "switch" it with the original using rename.
-        with tempfile.NamedTemporaryFile("wt", dir=filepath.parent, delete=False) as tf:
-            tf.write(tomlkit.dumps(config_dict))
-            temp_name = Path(tf.name)
-        temp_name.rename(filepath)
+        temp_name: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile("wt", dir=filepath.parent, delete=False) as tf:
+                temp_name = Path(tf.name)
+                tf.write(tomlkit.dumps(config_dict))
+            temp_name.replace(filepath)
+            temp_name = None
+        finally:
+            if temp_name is not None:
+                temp_name.unlink(missing_ok=True)

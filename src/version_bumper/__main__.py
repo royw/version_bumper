@@ -109,7 +109,7 @@ class Settings(ApplicationSettings):
         subparsers = parser.add_subparsers(dest="command")
 
         bump_parser = subparsers.add_parser(
-            "bump", description="Bump the given part of the current version in the " "pyproject.toml file."
+            "bump", description="Bump the given part of the current version in the pyproject.toml file."
         )
         bump_parser.add_argument("part", choices=Version.PARTS, help="Bump this part of the current version")
         bump_parser.add_argument(
@@ -128,7 +128,7 @@ class Settings(ApplicationSettings):
         add_common_arguments(version_parser)
 
         set_parser = subparsers.add_parser(
-            "set", description="Set part of the current version in the pyproject.toml file " "to the given value."
+            "set", description="Set part of the current version in the pyproject.toml file to the given value."
         )
         set_parser.add_argument("part", choices=Version.PARTS, help="Set this part of the current version.")
         set_parser.add_argument("value", nargs="?", default="", type=str, help="Set the version part to this value.")
@@ -180,7 +180,7 @@ class Settings(ApplicationSettings):
 
         # we want the default for the get command to get both project.version and tool.poetry.version.
         # if a single argument is given (i.e., --project or --poetry), then we want to just get that version.
-        if settings.command == "get" and (not settings.project and not settings.poetry):
+        if settings.command == "get" and (settings.all or (not settings.project and not settings.poetry)):
             settings.project = True
             settings.poetry = True
 
@@ -205,10 +205,7 @@ def main(args: list[str] | None = None) -> int:
 
         try:
             commands[settings.command](settings)
-        except ValueError as ex:
-            logger.error(ex)
-            return 1
-        except FileNotFoundError as ex:
+        except (ValueError, FileNotFoundError) as ex:
             logger.error(ex)
             return 1
     return 0

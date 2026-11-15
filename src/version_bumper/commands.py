@@ -18,29 +18,32 @@ def version_command(settings: argparse.Namespace) -> None:
     """
     Set the version in the pyproject.toml file.
     """
-    __save_version(pyproject_toml_path=settings.pyproject_toml_path, version=Version(settings.value))
+    version = Version(settings.value)
+    __save_version(pyproject_toml_path=settings.pyproject_toml_path, version=version)
     if not settings.silent:
-        __output(settings=settings, versions={"version": str(settings.value)})
+        __output(settings=settings, versions={"version": str(version)})
 
 
 def get_command(settings: argparse.Namespace) -> None:
     """
     Get the version (project.version, or tool.poetry.version, or both) from the pyproject.toml file.
     """
-    versions: dict[str, str] = {}
     keys: list[str] = []
-
-    keys.append("project.version") if settings.project else None
-    keys.append("tool.poetry.version") if settings.poetry else None
+    if settings.project:
+        keys.append("project.version")
+    if settings.poetry:
+        keys.append("tool.poetry.version")
 
     version_list: list[Version | None] = PyProject.load_version(
         pyproject_toml_path=settings.pyproject_toml_path, key_dot_notation_list=keys
     )
-    if settings.project and version_list is not None:
-        versions["project.version"] = str(version_list.pop(0))
 
-    if settings.poetry and version_list is not None:
-        versions["tool.poetry.version"] = str(version_list.pop(0))
+    versions: dict[str, str] = {}
+    for key, version in zip(keys, version_list, strict=True):
+        if version is None:
+            logger.warning(f'"{key}" not found in "{settings.pyproject_toml_path}"')
+        else:
+            versions[key] = str(version)
     __output(settings=settings, versions=versions)
 
 
@@ -49,14 +52,7 @@ def bump_command(settings: argparse.Namespace) -> None:
     A version consists of several parts: epoch, major, minor, patch, release, a, b, rc, post, dev, and local.
     This method allows incrementing any of the individual parts.
     """
-    version: Version | None = __load_version(settings=settings)
-    if version is None:
-        errmsg = (
-            f"Unable to extract neither project.version nor tool.poetry.version "
-            f" from {settings.pyproject_toml_path}"
-        )
-        raise ValueError(errmsg)
-
+    version: Version = __load_version_or_raise(settings=settings)
     version.bump(part=settings.part)
     __save_version(pyproject_toml_path=settings.pyproject_toml_path, version=version)
     __output(settings=settings, versions={"version": str(version)})
@@ -67,14 +63,7 @@ def release_command(settings: argparse.Namespace) -> None:
     A release version consists of several parts: epoch, major, minor, and patch.
     This method removes the remaining parts: a, b, rc, post, dev, and local.
     """
-    version: Version | None = __load_version(settings)
-    if version is None:
-        errmsg = (
-            f"Unable to extract neither project.version nor tool.poetry.version "
-            f" from {settings.pyproject_toml_path}"
-        )
-        raise ValueError(errmsg)
-
+    version: Version = __load_version_or_raise(settings)
     version.bump_release()
     __save_version(pyproject_toml_path=settings.pyproject_toml_path, version=version)
     __output(settings=settings, versions={"version": str(version)})
@@ -85,14 +74,7 @@ def set_command(settings: argparse.Namespace) -> None:
     A version consists of several parts: epoch, major, minor, patch, release, a, b, rc, post, dev, and local.
     This method allows setting any of the individual parts.
     """
-    version: Version | None = __load_version(settings)
-    if version is None:
-        errmsg = (
-            f"Unable to extract neither project.version nor tool.poetry.version "
-            f" from {settings.pyproject_toml_path}"
-        )
-        raise ValueError(errmsg)
-
+    version: Version = __load_version_or_raise(settings)
     version.set(part=settings.part, value=settings.value, clear_right=settings.clear_right)
     __save_version(pyproject_toml_path=settings.pyproject_toml_path, version=version)
     __output(settings=settings, versions={"version": str(version)})
@@ -141,6 +123,19 @@ def __load_version(settings: argparse.Namespace) -> Version | None:
     )
     # sanity check what we loaded
     return __sanity_check_loaded_versions(versions[0], versions[1])
+
+
+def __load_version_or_raise(settings: argparse.Namespace) -> Version:
+    """
+    Loads the version from the pyproject.toml file, raising ValueError if no version is found.
+    """
+    version = __load_version(settings)
+    if version is None:
+        errmsg = (
+            f"Unable to extract neither project.version nor tool.poetry.version  from {settings.pyproject_toml_path}"
+        )
+        raise ValueError(errmsg)
+    return version
 
 
 def __output(settings: argparse.Namespace, versions: dict[str, str]) -> None:

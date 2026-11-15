@@ -30,7 +30,7 @@ import argparse
 import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from version_bumper.clibones.config_file import ConfigFile
 from version_bumper.clibones.info_control import InfoControl
@@ -194,7 +194,7 @@ class ApplicationSettings(ABC):
             self._settings.parser = self._parser
         return self._settings
 
-    def __exit__(self, *exc: Any) -> None:  # NOQA: B027
+    def __exit__(self, *exc: object) -> None:  # NOQA: B027
         """
         context manager exit
         """

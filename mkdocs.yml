@@ -75,6 +75,3 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - API Reference:
-      - CLI: reference/cli.md
-      - FreeCAD Document: reference/fcstd.md

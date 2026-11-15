@@ -9,6 +9,8 @@ import re
 from collections.abc import Sequence
 from typing import Self
 
+from packaging.version import Version as Pep440Version
+
 """
 A comparable Version object that fully conforms to the PYPA version specification in:
 https://packaging.python.org/en/latest/specifications/version-specifiers/#version-specifiers
@@ -16,7 +18,7 @@ https://packaging.python.org/en/latest/specifications/version-specifiers/#versio
 Usage example:
 
     version = Version('1.2.2')              # 1.2.2
-    version.bump(part=minor")               # 1.2.3
+    version.bump(part="minor")              # 1.2.3
     version.bump(part="dev")                # 1.2.3.dev1
     version.bump(part="rc")                 # 1.2.3.rc1
     version.bump(part="dev")                # 1.2.3.rc1.dev1
@@ -75,6 +77,11 @@ class Version:
         (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?       # local version
     """
 
+    _REGEX: re.Pattern[str] = re.compile(
+        r"^\s*" + VERSION_PATTERN + r"\s*$",
+        re.VERBOSE | re.IGNORECASE,
+    )
+
     def __init__(self, version_str: str) -> None:
         """
         Parse the version string into normalized parts in the Version instance.
@@ -93,14 +100,10 @@ class Version:
         # literal v character. This character MUST be ignored for all purposes and should be omitted
         # from all normalized forms of the version. The same version with and without the v is considered
         # equivalent.
-        self.version_str = version_str.lower().strip("\t\n\r\f\v").lstrip("v")
+        self.version_str = version_str.lower().strip(" \t\n\r\f\v")
 
         # parse the version string using the PYPA regex
-        _regex = re.compile(
-            r"^\s*" + Version.VERSION_PATTERN + r"\s*$",
-            re.VERBOSE | re.IGNORECASE,
-        )
-        match = _regex.match(self.version_str)
+        match = Version._REGEX.match(self.version_str)
         if match is None:
             msg = f"Invalid version string: {self.version_str}"
             raise ValueError(msg)
@@ -108,7 +111,7 @@ class Version:
         # normalize the parts
         self.epoch: int = int(match.group("epoch") or 0)
         self.release: str = match.group("release")
-        release_parts: Sequence[int] = tuple(map(int, self.release.split(".")))
+        release_parts: tuple[int, ...] = tuple(map(int, self.release.split(".")))
         self.major: int = (
             Version.__release_normalize(release_parts=release_parts, index=0, length=1, default_value=0) or 0
         )
@@ -118,6 +121,7 @@ class Version:
         self.patch: int | None = Version.__release_normalize(
             release_parts=release_parts, index=2, length=3, default_value=None
         )
+        self.extra: tuple[int, ...] = release_parts[3:]
         self.pre: str = Version.__pre_normalize(match.group("pre"))
         self.post: str = Version.__post_normalize(match.group("post"))
         self.dev: str = Version.__dev_normalize(match.group("dev"))
@@ -135,6 +139,8 @@ class Version:
             version_parts.append(f".{self.minor}")
         if self.patch is not None:
             version_parts.append(f".{self.patch}")
+        for segment in self.extra:
+            version_parts.append(f".{segment}")
         version_parts.append(self.pre)
         version_parts.append(self.post)
         version_parts.append(self.dev)
@@ -142,29 +148,30 @@ class Version:
             version_parts.append(f"+{self.local}")
         return "".join([str(v) for v in version_parts])
 
-    def __lt__(self, other: Self) -> bool:
-        """test if self is less than other"""
+    def __ordering_key(self) -> tuple[Pep440Version, int]:
+        """
+        Total ordering key: the PEP 440 ordering key followed by the number of
+        release segments.  The release segment count tiebreaker keeps versions
+        that PEP 440 considers equal (ex: "1" and "1.0") distinct and ordered,
+        matching this class's normalized-string equality semantics.
+        """
+        width = 1 + int(self.minor is not None) + int(self.patch is not None) + len(self.extra)
+        return Pep440Version(str(self)), width
 
-        # note, testing order is critical
-        if self.epoch < other.epoch:
-            return True
-        if self.major < other.major:
-            return True
-        if Version.__is_optional_value_less_than(self.minor, other.minor):
-            return True
-        if Version.__is_optional_value_less_than(self.patch, other.patch):
-            return True
-        if self.pre < other.pre:
-            return True
-        if self.post < other.post:
-            return True
-        if self.dev < other.dev:
-            return True
-        return self.local < other.local
+    def __lt__(self, other: object) -> bool:
+        """test if self is less than other"""
+        if not isinstance(other, Version):
+            return NotImplemented
+        return self.__ordering_key() < other.__ordering_key()
 
     def __eq__(self, other: object) -> bool:
         """test if self is equal to other"""
-        return str(self) == str(other)
+        if not isinstance(other, Version):
+            return NotImplemented
+        return self.__ordering_key() == other.__ordering_key()
+
+    def __hash__(self) -> int:
+        return hash(self.__ordering_key())
 
     def bump(self, part: str) -> Self:
         """Increment the given part of the version.
@@ -194,6 +201,9 @@ class Version:
         if part != "epoch":
             part_index = Version.PARSED_PARTS.index(Version.__part_to_parsed_part(part))
             self.__clear_parts(Version.PARSED_PARTS[part_index + 1 :])
+            # extra release segments sit to the right of patch
+            if part == "patch":
+                self.extra = tuple(0 for _ in self.extra)
 
         return self
 
@@ -227,6 +237,9 @@ class Version:
             if clear_right:
                 parts_to_clear_slice = slice(Version.PARSED_PARTS.index(part) + 1, None)
                 self.__clear_parts(Version.PARSED_PARTS[parts_to_clear_slice])
+                # extra release segments sit to the right of patch
+                if part == "patch":
+                    self.extra = tuple(0 for _ in self.extra)
         return self
 
     # The following static methods are just basically functions scoped within the class
@@ -390,24 +403,6 @@ class Version:
         return release
 
     @staticmethod
-    def __is_optional_value_less_than(value1: int | None, value2: int | None) -> bool:
-        """
-        Integer compare for less than where any value may be None.
-        None is considered less than any integer, but equal to an empty string.
-        Both values None are considered not less than.
-        case  value1  ?  value2  < returns
-         a     None  ==   None    False
-         b     None  <    int     True
-         c     int   >    None    False
-         d     int   ?    int     value1 < value2
-        """
-        if value1 is None and value2 is not None:  # case b
-            return True
-        if value1 is not None and value2 is not None:  # case d
-            return value1 < value2
-        return False  # case a, c
-
-    @staticmethod
     def __bump_part(part: str, prefix: str, value: str) -> str:
         """
         Increment the part version for prefixed parts (ex: "dev" -> "dev0", ".devN" -> ".devN+1").
@@ -415,7 +410,7 @@ class Version:
         """
         if part and prefix and (prefix in {part, f".{part}"}):
             if value.startswith(prefix):
-                return f"{prefix}{int(value[len(prefix):]) + 1}"
+                return f"{prefix}{int(value[len(prefix) :]) + 1}"
             return f"{prefix}1"
         return value
 
@@ -452,5 +447,8 @@ class Version:
                 # do not clear if part is unused in the version
                 if isinstance(getattr(self, part), int):
                     setattr(self, part, 0)
+                # extra release segments sit to the right of patch
+                if part == "patch":
+                    self.extra = tuple(0 for _ in self.extra)
             elif part != "major":
                 setattr(self, part, "")

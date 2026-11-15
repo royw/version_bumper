@@ -57,14 +57,14 @@ class LoggerControl:
             "--debug",
             dest="debug",
             action="store_true",
-            help="Output all messages (debug, info, warning, error, & critical).  " 'Overrides "--loglevel".',
+            help='Output all messages (debug, info, warning, error, & critical).  Overrides "--loglevel".',
         )
 
         output_group.add_argument(
             "--quiet",
             dest="quiet",
             action="store_true",
-            help='Only output error and critical messages.  Overrides "--loglevel" ' 'and "--debug".',
+            help='Only output error and critical messages.  Overrides "--loglevel" and "--debug".',
         )
 
         output_group.add_argument(
@@ -89,7 +89,7 @@ class LoggerControl:
             level = settings_dict["loglevel"]
             if level not in LoggerControl.VALID_LOG_LEVELS:
                 error_messages.append(
-                    f"Invalid log level {level}, " f"should be one of the following: {LoggerControl.VALID_LOG_LEVELS}"
+                    f"Invalid log level {level}, should be one of the following: {LoggerControl.VALID_LOG_LEVELS}"
                 )
                 level = "INFO"
 

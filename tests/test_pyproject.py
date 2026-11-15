@@ -8,6 +8,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from version_bumper.pyproject import PyProject
 from version_bumper.version import Version
 
@@ -63,3 +65,42 @@ def test_save_version() -> None:
 
         assert str(versions[0]) == "1.2.3.dev1"
         assert versions[1] == Version("1.2.3.dev1")
+
+
+def test_save_version_missing_table() -> None:
+    """saving a dotted key whose parent table is missing raises ValueError."""
+    with tempfile.TemporaryDirectory() as tmp:
+        pyproject_toml_path = Path(tmp) / "test_pyproject.toml"
+        pyproject_toml_path.write_text('[project]\nversion = "1.0.0"\n')
+        with pytest.raises(ValueError, match=r'Unable to save "tool\.poetry\.version": table not found'):
+            PyProject.save_version(
+                pyproject_toml_path=pyproject_toml_path,
+                key_dot_notation_list=["tool.poetry.version"],
+                version=Version("2.0.0"),
+            )
+
+
+def test_save_version_missing_file() -> None:
+    """saving to a nonexistent pyproject.toml raises FileNotFoundError."""
+    with tempfile.TemporaryDirectory() as tmp, pytest.raises(FileNotFoundError, match="Unable to open"):
+        PyProject.save_version(
+            pyproject_toml_path=Path(tmp) / "nonexistent.toml",
+            key_dot_notation_list=["project.version"],
+            version=Version("2.0.0"),
+        )
+
+
+def test_save_version_custom_leaf_key() -> None:
+    """the last segment of the dotted key is the key that gets updated."""
+    with tempfile.TemporaryDirectory() as tmp:
+        pyproject_toml_path = Path(tmp) / "test_pyproject.toml"
+        pyproject_toml_path.write_text('[tool.custom]\nother = "9.9.9"\n')
+        PyProject.save_version(
+            pyproject_toml_path=pyproject_toml_path,
+            key_dot_notation_list=["tool.custom.other"],
+            version=Version("2.0.0"),
+        )
+        versions = PyProject.load_version(
+            pyproject_toml_path=pyproject_toml_path, key_dot_notation_list=["tool.custom.other"]
+        )
+        assert versions[0] == Version("2.0.0")

@@ -26,4 +26,5 @@ except metadata.PackageNotFoundError:
     pyproject_path = Path(__file__).parent.parent.parent / "pyproject.toml"
     with pyproject_path.open() as fp:
         data = tomlkit.loads(fp.read()).value
-        __version__ = data["tool"]["poetry"]["version"] + "dev"
+        version = data.get("project", {}).get("version") or data.get("tool", {}).get("poetry", {}).get("version")
+        __version__ = f"{version or '0.0.0'}dev"

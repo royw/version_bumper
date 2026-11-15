@@ -24,9 +24,9 @@ def test_version_roundtrip() -> None:
     assert str(Version("0.1.0rc123.post2")) == "0.1.0rc123.post2", "pre post N.N.N{a|b|rc}N.postN"
     assert str(Version("0.1.0.dev3")) == "0.1.0.dev3", "dev N.N.N.devN"
     assert str(Version("0.1.0.dev3+41")) == "0.1.0.dev3+41", "dev local N.N.N.devN+N"
-    assert (
-        str(Version("1!0.1.0rc123.post2.dev4+41ax")) == "1!0.1.0rc123.post2.dev4+41ax"
-    ), "epoch release pre post dev local N!N.N.N{a|b|rc}N.postN.devN+local"
+    assert str(Version("1!0.1.0rc123.post2.dev4+41ax")) == "1!0.1.0rc123.post2.dev4+41ax", (
+        "epoch release pre post dev local N!N.N.N{a|b|rc}N.postN.devN+local"
+    )
 
 
 def test_less_than() -> None:
@@ -49,6 +49,20 @@ def test_less_than() -> None:
     assert Version("0.1.0.dev3") < Version("0.1.0.dev4")
     assert Version("0.1.0.dev3+40") < Version("0.1.0.dev3+41")
     assert Version("1!0.1.0rc123.post2.dev4+41ax") < Version("1!0.1.0rc123.post2.dev4+41bx")
+
+
+def test_pep440_ordering() -> None:
+    """ordering must conform to the PEP 440 specification"""
+    assert Version("1.0a1") < Version("1.0")
+    assert not Version("1.0") < Version("1.0a1")
+    assert Version("1.0a2") < Version("1.0a10")
+    assert Version("1.0a1.dev1") < Version("1.0a1")
+    assert Version("1.0.dev1") < Version("1.0")
+    assert Version("1.0.dev1") < Version("1.0a1")
+    assert Version("1.0.dev1") < Version("1.0.post1")
+    assert not Version("1.0.post1") < Version("1.0.dev1")
+    assert Version("1.0+2") < Version("1.0+10")
+    assert Version("1.0rc1") < Version("1.0.post1")
 
 
 def test_equal() -> None:
@@ -271,9 +285,46 @@ def test_possible_combinations() -> None:
     assert str(Version("1.1.dev1")) == "1.1.dev1"
 
 
+def test_release_width_equality() -> None:
+    """versions differing only in release segment count are distinct but ordered"""
+    assert Version("1") != Version("1.0")
+    assert Version("1") < Version("1.0")
+    assert not Version("1.0") < Version("1")
+    assert Version("1.0") != Version("1.0.0")
+    assert Version("1.0") < Version("1.0.0")
+
+
+def test_equality_with_non_version() -> None:
+    assert Version("1.0") != "1.0"
+    assert Version("1.0") != 1.0
+    with pytest.raises(TypeError):
+        Version("1.0") < "1.0"  # noqa: B015
+
+
+def test_hashable() -> None:
+    assert hash(Version("1.0")) == hash(Version("1.0"))
+    assert len({Version("1.0"), Version("1.0"), Version("1.0.0")}) == 2
+
+
+def test_extra_release_segments() -> None:
+    """release segments beyond patch are preserved, not silently dropped"""
+    assert str(Version("1.2.3.4")) == "1.2.3.4"
+    assert str(Version("1.2.3.4.5")) == "1.2.3.4.5"
+    assert Version("1.2.3") < Version("1.2.3.4")
+    # extra segments are to the right of patch, so they clear on patch/minor/major bump
+    assert str(Version("1.2.3.4").bump(part="patch")) == "1.2.4.0"
+    assert str(Version("1.2.3.4").bump(part="minor")) == "1.3.0.0"
+    assert str(Version("1.2.3.4").bump(part="major")) == "2.0.0.0"
+    # but are preserved when bumping parts to their right
+    assert str(Version("1.2.3.4").bump(part="dev")) == "1.2.3.4.dev1"
+    assert str(Version("1.2.3.4.dev1").bump_release()) == "1.2.3.4"
+
+
 def test_invalid_version() -> None:
     with pytest.raises(ValueError, match="Invalid version string"):
         assert str(Version("1.2.3.")) == "1.2.3"
+    with pytest.raises(ValueError, match="Invalid version string"):
+        Version("vv1.0")  # only a single leading 'v' is allowed
 
 
 def test_invalid_part_bump() -> None:
@@ -284,7 +335,7 @@ def test_invalid_part_bump() -> None:
 
 
 def test_none_less_than_none() -> None:
-    # force error conditions
+    # exercise release-width ordering with missing (None) minor parts
 
     # both minors are None
     ver1 = Version("1")
