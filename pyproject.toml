@@ -90,7 +90,7 @@ classifiers = [
 
 # TOML type: table with keys and values of strings
 # A table of URLs where the key is the URL label and the value is the URL itself.
-urls = {"version_bumper" = "https://github.com/royw/version_bumper"}
+urls = {"version_bumper" = "https://github.com/royw/version_bumper", "homepage" = "https://github.com/royw/version_bumper", "repository" = "https://github.com/royw/version_bumper", "documentation" = "https://github.com/royw/version_bumper"}
 
 # TOML type: array of string
 # Specifies which keys listed by this PEP were intentionally unspecified so another tool can/will provide
@@ -178,6 +178,11 @@ sphinx = [
 
 [tool.uv]
 package = true
+
+# Temporary: use local check-pyproject checkout until 0.1.2 is released to PyPI
+# (0.1.1 pins loguru<0.8, packaging<25, tomlkit<0.13 which blocks upgrades)
+[tool.uv.sources]
+check-pyproject = { path = "../check_pyproject", editable = true }
 
 ### liccheck check that dependency licenses are acceptable
 
