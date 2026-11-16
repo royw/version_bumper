@@ -27,7 +27,7 @@ Thus, let's be sure this pythonisque SNAFU is actually working...
 
 
 @contextlib.contextmanager
-def pyproject() -> Generator[dict[str, Any], None, None]:
+def pyproject() -> Generator[dict[str, Any]]:
     path = Path(__file__).parent.parent / "pyproject.toml"
     with path.open() as fp:
         yield tomlkit.loads(fp.read()).value
