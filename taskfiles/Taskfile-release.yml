@@ -24,6 +24,8 @@ tasks:
       NEW_VERSION:
         sh: task version:pyproject
     cmds:
+      - echo "🪝 Running pre-commit hooks before readiness checks..."
+      - task: :execute-pre-commit
       - echo "🔍 Verifying release readiness..."
       - |
         # Check for uncommitted changes
@@ -90,11 +92,18 @@ tasks:
           git commit -m "chore: update uv.lock for v{{.NEW_VERSION}}" --no-verify
           echo "✅ Committed updated uv.lock"
         fi
+      - echo "✅ Release v{{.NEW_VERSION}} ready!"
       - |
-        echo "✅ Release v{{.NEW_VERSION}} ready!"
-        echo "📌 Next steps:"
-        echo "   • Tag release: task release:tag"
-        echo "   • Or continue development (changes will go to next release)"
+        # Final verification: warn if any uncommitted changes remain
+        if [ -n "$(git status --porcelain)" ]; then
+          echo "⚠️  Warning: uncommitted changes remain - the project is not ready for 'task release:tag':"
+          git status --short
+          echo "💡 Commit or stash them first"
+        else
+          echo "📌 Next steps:"
+          echo "   • Tag release: task release:tag"
+          echo "   • Or continue development (changes will go to next release)"
+        fi
     silent: true
 
   tag:
