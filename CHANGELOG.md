@@ -16,6 +16,14 @@ and this project adheres to
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.2.0] - 2026-11-15
+
+### Added
+
 - PEP 440-correct `Version` ordering via `packaging.version.Version` with a
   release-width tiebreaker; `Version` is now hashable, type-safe in
   comparisons, and preserves release segments beyond patch.
