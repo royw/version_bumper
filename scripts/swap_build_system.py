@@ -16,13 +16,15 @@ will change the build system in pyproject.toml to:
     build-backend = "..."
 """
 
+from __future__ import annotations
+
 import sys
 import tempfile
 from argparse import ArgumentParser
+from pathlib import Path
 from typing import Sequence
 
 import tomlkit
-from pathlib import Path
 from tomlkit import TOMLDocument
 
 SUPPORTED_BUILD_SYSTEMS = {
@@ -35,11 +37,12 @@ SUPPORTED_BUILD_SYSTEMS = {
         "build-backend": "poetry.core.masonry.api",
     },
     "setuptools": {
-        "requires": ["setuptools >= 65",
-                     "wheel >= 0.38",
-                     ],
+        "requires": [
+            "setuptools >= 65",
+            "wheel >= 0.38",
+        ],
         "build-backend": "setuptools.build_meta",
-    }
+    },
 }
 
 
@@ -49,10 +52,16 @@ def main(args: Sequence[str]) -> int:
     param: args expects the equivalent of sys.argv[1:]
     """
     parser = ArgumentParser(description="Swap build systems in pyproject.toml")
-    parser.add_argument("--pyproject-toml", type=Path, required=False, default="pyproject.toml",
-                        help="Path to the pyproject.toml file. (default: pyproject.toml)")
-    parser.add_argument("build_system_name", choices=SUPPORTED_BUILD_SYSTEMS.keys(),
-                        help="The name of the build system to switch to.")
+    parser.add_argument(
+        "--pyproject-toml",
+        type=Path,
+        required=False,
+        default="pyproject.toml",
+        help="Path to the pyproject.toml file. (default: pyproject.toml)",
+    )
+    parser.add_argument(
+        "build_system_name", choices=SUPPORTED_BUILD_SYSTEMS.keys(), help="The name of the build system to switch to."
+    )
     settings, remaining_args = parser.parse_known_args(args=args)
 
     # update pyproject.toml with desired build-system.
@@ -63,12 +72,12 @@ def main(args: Sequence[str]) -> int:
         doc["build-system"]["build-backend"] = SUPPORTED_BUILD_SYSTEMS[settings.build_system_name]["build-backend"]
 
     # write to temporary file then atomically "switch" it with the original using rename.
-    with tempfile.NamedTemporaryFile('wt', dir=pyproject_path.parent, delete=False) as tf:
+    with tempfile.NamedTemporaryFile("wt", dir=pyproject_path.parent, delete=False) as tf:
         tf.write(tomlkit.dumps(doc))
         temp_name = Path(tf.name)
     temp_name.rename(pyproject_path)
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main(args=sys.argv[1:]))

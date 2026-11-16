@@ -22,3 +22,5 @@ taskfiles/front-end*.yaml
 **/requirements*.txt*
 src/*.egg-info
 REUSE.toml
+docs/generated/
+coverage.json
