@@ -571,8 +571,9 @@ commands:
 ### uv.lock
 
 uv resolves dependencies then writes them into the `uv.lock` file, which is
-gitignored in this project. The lockfile is regenerated with `uv lock` after
-editing `pyproject.toml` dependencies, and `task env:sync` applies it.
+kept in version control so that every environment resolves the exact same
+dependency versions. The lockfile is regenerated with `uv lock` after editing
+`pyproject.toml` dependencies, and `task env:sync` applies it.
 
 ### reuse
 
