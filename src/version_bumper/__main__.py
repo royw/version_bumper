@@ -178,13 +178,18 @@ class Settings(ApplicationSettings):
                 "(--help, --longhelp, --version) is required"
             )
 
+        self._default_get_flags(settings)
+
+        return errors
+
+    @staticmethod
+    def _default_get_flags(settings: argparse.Namespace) -> None:
+        """Default the get command to get both project.version and tool.poetry.version."""
         # we want the default for the get command to get both project.version and tool.poetry.version.
         # if a single argument is given (i.e., --project or --poetry), then we want to just get that version.
         if settings.command == "get" and (settings.all or (not settings.project and not settings.poetry)):
             settings.project = True
             settings.poetry = True
-
-        return errors
 
 
 def main(args: list[str] | None = None) -> int:

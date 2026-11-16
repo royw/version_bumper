@@ -36,6 +36,10 @@ and this project adheres to
 - `DEV-README.md` and `README.md` refreshed for the uv-only workflow:
   removed obsolete MkDocs/`switch-to-*` backend switching docs and updated
   task examples to the namespaced taskfile commands.
+- Refactored `Version.bump`/`set`/`__str__`, `PyProject.load_version`/
+  `save_version`, `Settings.validate_arguments`, `LoggerControl.setup`, and
+  `ConfigFile.parser`/`save_config_file` to extract helpers so all functions
+  rate radon grade A (cyclomatic complexity < 6).
 
 ### Fixed
 

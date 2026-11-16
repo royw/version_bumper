@@ -130,22 +130,11 @@ class Version:
         """
         Convert from the version parts into a version string.
         """
-        version_parts = []
-        if int(self.epoch) > 0:
-            version_parts.append(f"{self.epoch}!")
-        version_parts.append(str(self.major))
-        if self.minor is not None:
-            version_parts.append(f".{self.minor}")
-        if self.patch is not None:
-            version_parts.append(f".{self.patch}")
-        for segment in self.extra:
-            version_parts.append(f".{segment}")
-        version_parts.append(self.pre)
-        version_parts.append(self.post)
-        version_parts.append(self.dev)
-        if self.local:
-            version_parts.append(f"+{self.local}")
-        return "".join([str(v) for v in version_parts])
+        release_tail = [self.minor, self.patch, *self.extra]
+        release = str(self.major) + "".join(f".{part}" for part in release_tail if part is not None)
+        epoch = f"{self.epoch}!" if int(self.epoch) > 0 else ""
+        local = f"+{self.local}" if self.local else ""
+        return f"{epoch}{release}{self.pre}{self.post}{self.dev}{local}"
 
     def __ordering_key(self) -> tuple[Pep440Version, int]:
         """
@@ -183,12 +172,30 @@ class Version:
             msg = f"Invalid part value: {part}"
             raise ValueError(msg)
 
+        self.__bump_int_parts(part)
+        self.__bump_suffix_parts(part)
+
+        # clear parts to the right of the bumped part, except epoch
+        if part != "epoch":
+            self.__clear_right_of(part)
+
+        return self
+
+    def __bump_int_parts(self, part: str) -> None:
+        """
+        Increment the integer release parts (epoch, major, minor, patch) matching part.
+        """
         self.epoch = Version.__bump_int_part(part=part, prefix="epoch", value=self.epoch) or 0
         self.major = Version.__bump_int_part(part=part, prefix="major", value=self.major) or 0
         self.minor = Version.__bump_int_part(part=part, prefix="minor", value=self.minor)
         if part == "patch":
             self.minor = int(self.minor or 0)
         self.patch = Version.__bump_int_part(part=part, prefix="patch", value=self.patch)
+
+    def __bump_suffix_parts(self, part: str) -> None:
+        """
+        Increment the pre, post, dev, and local parts matching part.
+        """
         self.pre = Version.__bump_part(part=part, prefix="a", value=self.pre)
         self.pre = Version.__bump_part(part=part, prefix="b", value=self.pre)
         self.pre = Version.__bump_part(part=part, prefix="rc", value=self.pre)
@@ -196,15 +203,15 @@ class Version:
         self.dev = Version.__bump_part(part=part, prefix=".dev", value=self.dev)
         self.local = Version.__bump_local(part=part, value=self.local)
 
-        # clear parts to the right of the bumped part, except epoch
-        if part != "epoch":
-            part_index = Version.PARSED_PARTS.index(Version.__part_to_parsed_part(part))
-            self.__clear_parts(Version.PARSED_PARTS[part_index + 1 :])
-            # extra release segments sit to the right of patch
-            if part == "patch":
-                self.extra = tuple(0 for _ in self.extra)
-
-        return self
+    def __clear_right_of(self, part: str) -> None:
+        """
+        Clear all PARSED_PARTS to the right of the given part.
+        Extra release segments sit to the right of patch, so they are reset too.
+        """
+        part_index = Version.PARSED_PARTS.index(Version.__part_to_parsed_part(part))
+        self.__clear_parts(Version.PARSED_PARTS[part_index + 1 :])
+        if part == "patch":
+            self.extra = tuple(0 for _ in self.extra)
 
     def bump_release(self) -> Self:
         """
@@ -219,27 +226,33 @@ class Version:
         Normalize the value then replace the part's value with it.
         returns the Version instance.
         """
-        if part in Version.PARTS:
-            if part in Version.PRE_PARTS:
-                value = f"{part}{value}"
-                part = "pre"
-                setattr(self, part, Version.__pre_normalize(value))
-            elif part in Version.POST_PARTS:
-                part = "post"
-                setattr(self, part, Version.__post_normalize(value))
-            elif part == "local":
-                setattr(self, part, Version.__local_normalize(value))
-            elif part == "dev":
-                setattr(self, part, Version.__dev_normalize(value))
-            else:  # all that's left are the integer parts: epoch, major, minor, and patch
-                setattr(self, part, int(value))
-            if clear_right:
-                parts_to_clear_slice = slice(Version.PARSED_PARTS.index(part) + 1, None)
-                self.__clear_parts(Version.PARSED_PARTS[parts_to_clear_slice])
-                # extra release segments sit to the right of patch
-                if part == "patch":
-                    self.extra = tuple(0 for _ in self.extra)
+        if part not in Version.PARTS:
+            return self
+        parsed_part = self.__set_normalized(part, value)
+        if clear_right:
+            self.__clear_right_of(parsed_part)
         return self
+
+    def __set_normalized(self, part: str, value: str) -> str:
+        """
+        Normalize the value and assign it to the given part.
+        Returns the normalized (parsed) part name for clear-right handling.
+        """
+        if part in Version.PRE_PARTS:
+            self.pre = Version.__pre_normalize(f"{part}{value}")
+            return "pre"
+        if part in Version.POST_PARTS:
+            self.post = Version.__post_normalize(value)
+            return "post"
+        if part == "local":
+            self.local = Version.__local_normalize(value)
+            return "local"
+        if part == "dev":
+            self.dev = Version.__dev_normalize(value)
+            return "dev"
+        # all that's left are the integer parts: epoch, major, minor, and patch
+        setattr(self, part, int(value))
+        return part
 
     # The following static methods are just basically functions scoped within the class
     # Having them as static methods allows private naming convention instead of protected.
@@ -441,13 +454,22 @@ class Version:
         The clear value is "0" for integer parts and "" for non-integer parts.
         """
         for part in parts:
-            # do not clear major
-            if part in ["epoch", "minor", "patch"]:
-                # do not clear if part is unused in the version
-                if isinstance(getattr(self, part), int):
-                    setattr(self, part, 0)
-                # extra release segments sit to the right of patch
-                if part == "patch":
-                    self.extra = tuple(0 for _ in self.extra)
-            elif part != "major":
-                setattr(self, part, "")
+            self.__clear_part(part)
+
+    def __clear_part(self, part: str) -> None:
+        """
+        Clear the given part. Integer parts are cleared to 0 (only when already
+        an int), other parts to "". The "major" part is never cleared.
+        """
+        # do not clear major
+        if part == "major":
+            return
+        if part in ("epoch", "minor", "patch"):
+            # do not clear if part is unused in the version
+            if isinstance(getattr(self, part), int):
+                setattr(self, part, 0)
+            # extra release segments sit to the right of patch
+            if part == "patch":
+                self.extra = (0,) * len(self.extra)
+            return
+        setattr(self, part, "")

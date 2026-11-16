@@ -107,6 +107,12 @@ class ConfigFile:
             raise ValueError(errmsg) from ex
 
     def parser(self, args: Sequence[str]) -> tuple[argparse.ArgumentParser, Sequence[str], dict[str, Any] | None]:
+        dash_config_parser = self._build_config_parser()
+        parse_args, remaining_args = dash_config_parser.parse_known_args(args=args)
+        self._resolve_config_filepaths(parse_args)
+        return dash_config_parser, remaining_args, self._load_defaults()
+
+    def _build_config_parser(self) -> argparse.ArgumentParser:
         config_parser_help = f"Configuration file (default: {self.default_config_file})"
         dash_config_parser: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
         dash_config_parser.add_argument("--config", metavar="FILE", help=config_parser_help)
@@ -114,28 +120,29 @@ class ConfigFile:
             "--save-config", dest="save_config", action="store_true", help=config_parser_help
         )
         dash_config_parser.add_argument("--save-config-as", metavar="FILE", help=config_parser_help)
-        parse_args, remaining_args = dash_config_parser.parse_known_args(args=args)
+        return dash_config_parser
 
+    def _resolve_config_filepaths(self, parse_args: argparse.Namespace) -> None:
         # desired config files may also be located in self.__config_files and in self._default_config_files(),
         # so combine the three possible sources with the "--config FILE" being first in the list.
-        self.config_filepath = self.default_config_file
-        if parse_args.config:
-            self.config_filepath = Path(parse_args.config)
+        self.config_filepath = Path(parse_args.config) if parse_args.config else self.default_config_file
         if parse_args.save_config:
             self.save_config_filepath = self.config_filepath
         if parse_args.save_config_as:
             self.save_config_filepath = Path(parse_args.save_config_as)
 
+    def _load_defaults(self) -> dict[str, Any]:
         defaults: dict[str, Any] = {}
-        if self.config_filepath is not None:
-            try:
-                data = self.load(self.config_filepath)
-                if self.section_name in data:
-                    defaults = self.filter_keys(data[self.section_name], self.persist_keys or set(), defaults)
-            except FileNotFoundError:
-                # the config file doesn't exist, which is ok and means no defaults...
-                pass
-        return dash_config_parser, remaining_args, defaults
+        if self.config_filepath is None:
+            return defaults
+        try:
+            data = self.load(self.config_filepath)
+        except FileNotFoundError:
+            # the config file doesn't exist, which is ok and means no defaults...
+            return defaults
+        if self.section_name in data:
+            defaults = self.filter_keys(data[self.section_name], self.persist_keys or set(), defaults)
+        return defaults
 
     @staticmethod
     def filter_keys(data: dict[str, Any], persist_keys: set[str], filtered_data: dict[str, Any]) -> dict[str, Any]:
@@ -145,15 +152,17 @@ class ConfigFile:
         return filtered_data
 
     def save_config_file(self, settings: dict[str, Any]) -> None:
-        data = {}
-        if self.save_config_filepath:
-            if self.persist_keys:
-                for key in self.persist_keys:
-                    if key in settings:
-                        value = settings[key]
-                        # Path values are not serializable, so convert to str
-                        data[key] = str(value) if isinstance(value, Path) else value
+        if not self.save_config_filepath:
+            return
+        data = self._persistable_data(settings)
+        self.save(filepath=self.save_config_filepath, config_dict={self.section_name or "missing section_name": data})
 
-            self.save(
-                filepath=self.save_config_filepath, config_dict={self.section_name or "missing section_name": data}
-            )
+    def _persistable_data(self, settings: dict[str, Any]) -> dict[str, Any]:
+        if not self.persist_keys:
+            return {}
+        # Path values are not serializable, so convert to str
+        return {
+            key: str(value) if isinstance(value := settings[key], Path) else value
+            for key in self.persist_keys
+            if key in settings
+        }

@@ -76,39 +76,45 @@ class LoggerControl:
         )
 
     @staticmethod
+    def _resolve_level(settings_dict: dict[str, Any], error_messages: list[str]) -> str:
+        """Resolve the log level from the settings; --quiet > --debug > --loglevel > INFO."""
+        level: str = settings_dict.get("loglevel", "INFO")
+        if level not in LoggerControl.VALID_LOG_LEVELS:
+            error_messages.append(
+                f"Invalid log level {level}, should be one of the following: {LoggerControl.VALID_LOG_LEVELS}"
+            )
+            level = "INFO"
+        if settings_dict.get("debug"):
+            level = "DEBUG"
+        if settings_dict.get("quiet"):
+            level = "ERROR"
+        return level
+
+    @staticmethod
+    def _add_logfile(settings_dict: dict[str, Any], level: str, error_messages: list[str]) -> None:
+        """Add the --logfile loguru sink, collecting an error message if it cannot be opened."""
+        logfile = settings_dict.get("logfile")
+        if not logfile:
+            return
+        try:
+            logger.add(logfile, level=level)
+        except OSError as ex:
+            error_messages.append(f"Could not open logfile ({logfile}): {ex}")
+
+    @staticmethod
     def setup(settings: argparse.Namespace) -> None:
-        level = "INFO"
-        error_messages = []
+        error_messages: list[str] = []
 
         # convert settings to dictionary, so we can test if argument was passed
         settings_dict: dict[str, Any] = vars(settings)
 
         # the order of the loglevel processing is important.
         # --quiet has the highest priority followed by --debug then --loglevel
-        if "loglevel" in settings_dict:
-            level = settings_dict["loglevel"]
-            if level not in LoggerControl.VALID_LOG_LEVELS:
-                error_messages.append(
-                    f"Invalid log level {level}, should be one of the following: {LoggerControl.VALID_LOG_LEVELS}"
-                )
-                level = "INFO"
-
-        if settings_dict.get("debug"):
-            level = "DEBUG"
-
-        if settings_dict.get("quiet"):
-            level = "ERROR"
-
-        settings.loglevel = level
+        settings.loglevel = LoggerControl._resolve_level(settings_dict, error_messages)
         logger.remove(None)
         logger.add(sys.stdout, level=settings.loglevel, format=LOGURU_SHORT_FORMAT)
 
-        if settings_dict.get("logfile"):
-            filename = settings_dict["logfile"]
-            try:
-                logger.add(filename, level=settings.loglevel)
-            except OSError as ex:
-                error_messages += [f"Could not open logfile ({filename}): {ex}"]
+        LoggerControl._add_logfile(settings_dict, settings.loglevel, error_messages)
 
         for msg in error_messages:
             logger.error(msg)
