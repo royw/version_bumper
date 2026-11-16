@@ -80,7 +80,7 @@ tasks:
       - task: current
       - |
         NEW_VERSION=$(task version:pyproject)
-        git add pyproject.toml
+        git add pyproject.toml uv.lock
         git commit -m "chore: bump version to ${NEW_VERSION}"
         echo "✅ Changes committed"
       - echo "💡 Run 'task release' to prepare and build the release"
@@ -102,7 +102,7 @@ tasks:
       - echo "✅ Version bumped! New version:"
       - task: current
       - cmd: |
-          powershell -NoProfile -Command "$NewVersion = (python taskfiles/helpers/task-version-helper.py version pyproject.toml).Trim(); git add pyproject.toml; git commit -m (\"chore: bump version to $NewVersion\"); Write-Host '✅ Changes committed'"
+          powershell -NoProfile -Command "$NewVersion = (python taskfiles/helpers/task-version-helper.py version pyproject.toml).Trim(); git add pyproject.toml uv.lock; git commit -m (\"chore: bump version to $NewVersion\"); Write-Host '✅ Changes committed'"
         silent: true
       - echo "💡 Run 'task release' to prepare and build the release"
     silent: true
