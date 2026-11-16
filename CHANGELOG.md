@@ -31,6 +31,11 @@ and this project adheres to
 - Taskfiles reorganized into namespaced taskfiles
   (`docs`, `env`, `format`, `git`, `lint`, `metrics`, `release`, `test`,
   `version`) with cross-platform Python helpers.
+- Documentation build migrated from MkDocs to Zensical
+  (`zensical.toml`, `api-autonav` + `mkdocstrings` for the code reference).
+- `DEV-README.md` and `README.md` refreshed for the uv-only workflow:
+  removed obsolete MkDocs/`switch-to-*` backend switching docs and updated
+  task examples to the namespaced taskfile commands.
 
 ### Fixed
 

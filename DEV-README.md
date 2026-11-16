@@ -14,7 +14,8 @@ can hope for is preparing you for the start of this voyage! ;-)
 
 <!-- TOC -->
 
-- [Welcome to this project's development environment!](#welcome-to-this-projects-development-environment)
+- [Welcome to this project's development environment](#welcome-to-this-projects-development-environment)
+
   - [Background](#background)
     - [In the beginning](#in-the-beginning)
     - [Today](#today)
@@ -22,8 +23,7 @@ can hope for is preparing you for the start of this voyage! ;-)
   - [Getting Started](#getting-started)
   - [20,000 meter view](#20000-meter-view)
     - [Task](#task)
-    - [Adding a dependency using poetry](#adding-a-dependency-using-poetry)
-    - [Adding a dependency using hatch](#adding-a-dependency-using-hatch)
+    - [Adding a dependency](#adding-a-dependency)
     - [Summary](#summary)
   - [Under the hood](#under-the-hood)
     - [Top level tables](#top-level-tables)
@@ -37,9 +37,9 @@ can hope for is preparing you for the start of this voyage! ;-)
     - [lint](#lint)
       - [run-mypy-all-python-versions.sh](#run-mypy-all-python-versionssh)
       - [fail_on_refex_match.sh](#fail_on_refex_matchsh)
-    - [mkdocs](#mkdocs)
+    - [zensical](#zensical)
     - [pre-commit](#pre-commit)
-    - [poetry.lock](#poetrylock)
+    - [uv.lock](#uvlock)
     - [reuse](#reuse)
     - [git](#git)
     - [Build tools](#build-tools)
@@ -78,30 +78,12 @@ configurations are also migrating to `pyproject.toml`. For the current state of
 packaging, see [Python Packaging User Guide](https://packaging.python.org/) from
 the [Python Packaging Authority](https://www.pypa.io) (PyPA).
 
-Poetry is probably the leading package manager for the past few years. Alas,
-times change. PyPA has filled out the Project definition in `pyproject.toml`.
-Multiple build backends are easily supported. Newer package managers are out,
-like [hatch](https://hatch.pypa.io/),
-[pdm](https://packaging.python.org/en/latest/key_projects/#pdm),
-[flit](https://packaging.python.org/en/latest/key_projects/#flit). Even
-[Setuptools](https://setuptools.pypa.io/) is staying in the race.
-
-So I decided this development environment will support uv, Poetry, Hatch, and
-Setuptools.
-
-Poetry is opinionated, uses non-standard revision syntax, and is a little dated
-on its `pyproject.toml` usage (most settings - at least until poetry version 2
-is released, are in the `tool.poetry` table).
-
-uv is now the default development frontend. It manages the project's virtual
-environment and lockfile while still using the configured build backend from
-`pyproject.toml`.
-
-Hatch is hard core standards based, even if they have to wait for the standard
-to be adopted. Should be interesting...
-
-Setuptools, is, well, setuptools. The current "old school" approach (ok, I
-remember when they were new...).
+This project uses [uv](https://docs.astral.sh/uv/) exclusively: it manages the
+virtual environment and dependencies while hatchling remains the PEP 517 build
+backend. The `[tool.poetry]` table remains in `pyproject.toml` because
+`version_bumper` manages `tool.poetry.version` in addition to
+`project.version` — keeping both metadata blocks in sync is the tool's whole
+purpose, so it dogfoods on its own pyproject.toml.
 
 One more detail, I'm very much old school (ok, before python existed). The
 proper way to build a project is:
@@ -119,8 +101,8 @@ more elegant. I'm currently settled on [Task](https://taskfile.dev/).
 
 Ok, final detail, I have spent years hating Sphinx. If you don't understand why,
 then you've been lucky enough not to have to use sphinx. The great news is
-[MkDocs](https://www.mkdocs.org/), a markdown base documentation tool, works
-fantastic!
+[Zensical](https://zensical.org/), a markdown based documentation tool from the
+creators of Material for MkDocs, works fantastic!
 
 ## Development Environment Requirements
 
@@ -128,18 +110,15 @@ Support:
 
 - [Task](https://taskfile.dev/)
 - [uv](https://docs.astral.sh/uv/)
-- [Poetry](https://python-poetry.org/)
-- [Hatch](https://hatch.pypa.io/)
-- [Setuptools](https://setuptools.pypa.io/)
 - [PyCharm](https://www.jetbrains.com/pycharm/)
-- [MkDocs](https://www.mkdocs.org/)
+- [Zensical](https://zensical.org/)
 - [pytest](https://docs.pytest.org)
 - [git](https://git-scm.com/)
   - [pre-commit](https://pre-commit.com/)
 - [pyenv-installer](https://github.com/pyenv/pyenv-installer)
 - testing multiple versions of python
-  - [tox](https://tox.wiki) for poetry,
-  - hatch matrices
+  - [tox](https://tox.wiki), or `task test:all` which uses the interpreters
+    listed in `.python-versions`
 - [radon](https://radon.readthedocs.io) code metrics
 - [Ruff](https://docs.astral.sh/ruff/) code formatting
 - Both [Ruff](https://docs.astral.sh/ruff/) and
@@ -164,7 +143,6 @@ then answering the project questions. To use, you need to run:
 ```console
 cd program_slug         # from the cookiecutter questions
 pyenv local 3.11 3.12   # or whatever python versions you need
-task switch-to-uv
 task init
 task build
 ```
@@ -176,53 +154,53 @@ A couple of useful commands:
 ```console
 task                # shows available tasks
 less Taskfile.yml   # shows the commands that form each task.  Feel free to customize.
-uv lock             # refresh the uv.lock file from pyproject.toml
 ```
 
 ## 20,000 meter view
 
 ### Task
 
+The project's automation uses [go-task](https://taskfile.dev/) with a
+domain-split taskfile architecture. The root `Taskfile.yml` defines
+project-level tasks and variables, while `taskfiles/Taskfile-*.yml` files
+provide namespaced task collections:
+
+| Namespace | Taskfile | Purpose |
+| --------- | ----------------------- | --------------------------------------- |
+| `docs:` | `Taskfile-docs.yml` | Zensical documentation build/serve |
+| `env:` | `Taskfile-env.yml` | Virtual environment setup and cleanup |
+| `format:` | `Taskfile-format.yml` | ruff, mdformat, and blacken-docs |
+| `git:` | `Taskfile-git.yml` | git hooks management |
+| `lint:` | `Taskfile-lint.yml` | ruff, mypy, deadcode, pylint, and more |
+| `metrics:` | `Taskfile-metrics.yml` | radon and complexipy code metrics |
+| `release:` | `Taskfile-release.yml` | release preparation, tagging, PyPI |
+| `test:` | `Taskfile-test.yml` | pytest runs (sequential, parallel, tox) |
+| `version:` | `Taskfile-version.yml` | version display and version-bumper |
+
+Shell logic is kept out of the taskfiles; small Python helpers under
+`taskfiles/helpers/` handle file operations, version extraction, and lint
+support so the tasks stay portable.
+
 Let's start with just running task:
 
 ```console
 ➤ task
-task: [default] task --list
 task: Available tasks for this project:
-* build:                      Build the project.
-* build-docs:                 Build the documentation.
-* check-licenses:             Check that all dependency licenses are acceptable for this project.
-* check-pyproject:            Check the consistency between poetry and hatch in the pyproject.toml file.
-* check-reuse:                Check if project is REUSE compliant.
-* clean:                      Remove virtual environments and generated files.
-* coverage:                   Run the unit tests with coverage.
-* docs:                       Create the project documentation and open in the browser.
-* format:                     Check and reformat the code to a coding standard.
-* init:                       Initialize new project (only run once upon first creation of project).
-* lint:                       Perform static code analysis.
-* lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
-* lockfiles-enable:           Enable backend to use requirements.txt files managed by pip-compile as lock files.
-* main:                       Run the __main__ module code, passing arguments to the module.  Example: task main -- --version
-* make:                       Make the project (format, lint, check, build, metrics, docs).
-* make-env:                   Create and update virtual environment
-* metrics:                    Analyze the code.
-* pre-commit:                 Must pass before allowing version control commit.
-* pypi-version:               Get the current version of the given package(s) from pypi and output as PEP508 dependency specifier(s).
-* reuse-disable:              Disable using SPDX reuse for enforcing copyright and license.
-* reuse-enable:               Enable using SPDX reuse for enforcing copyright and license.
-* reuse-lint:                 Perform reuse checks if pyproject.toml: tools.taskfile.reuse is set to "enabled"
-* serve-docs:                 Start the documentation server and open browser at localhost:8000.
-* switch-to-uv:               Switch development to use uv.
-* switch-to-hatch:            Switch development to use hatch.
-* switch-to-poetry:           Switch development to use poetry.
-* switch-to-setuptools:       Switch development to use setuptools.
-* test:                       Run the unit tests for the supported versions of python.
-* update-env:                 Update virtual environment
-* version:                    Run the project, having it return its version.
+* build:              Build distribution packages
+* check:              Run all code quality checks
+* check-pyproject:    Check the consistency between project and tool.poetry in the pyproject.toml file.
+* make:               Complete build pipeline - run all checks, build, and show version
+* run:                Run the application module
+* ...
 ```
 
-Cool, so looking over the list I'd guess the first thing I ought to do after
-creating the project using cookiecutter is to initialize it:
+For discovery, `task --list` shows everything, `task help` and
+`task help <namespace>` (from the
+[taskfile-help](https://github.com/royw/taskfile_help) tool) show tasks grouped
+by namespace, and `task search <pattern>` finds tasks by keyword.
+
+So the first thing to do after creating the project using cookiecutter is to
+initialize it:
 
 ```console
 ➤ task init
@@ -238,303 +216,135 @@ Seriously, to start a new project:
 
 1. cookiecutter <https://github.com/royw/cookiecutter-clibones>
 1. cd {your-project-name}
-1. task switch-to-uv
 1. task init
-1. task build
-1. optionally: task switch-to-setuptools
+1. task make
 1. ...
 
 Now the make task is the main rinse and repeat task, i.e., make it, correct
 errors, make it,...
 
-But say I prefer hatch, it is easy to switch:
-
-```console
- ➤ task switch-to-hatch
-```
-
-or switch back to the default uv workflow with:
-
-```console
- ➤ task switch-to-uv
-```
-
-or maybe setuptools:
-
-```console
- ➤ task switch-to-setuptools
-```
-
-and to switch back to poetry with:
-
-```console
-➤ task switch-to-poetry
-```
-
-Note, the editing of the pyproject.toml file to support the switch tasks is in
-`scripts/swap_build_system.py`.
+Development uses [uv](https://docs.astral.sh/uv/) exclusively — there is no
+front-end switching anymore. `scripts/swap_build_system.py` is still available
+if you ever need to switch the PEP 517 build backend.
 
 So now the project is building clean, whoooop! Before proceeding, let's take a
-look at what the build task does:
+look at what the make task does:
 
 ```console
 ➤ task make --summary
 task: make
 
-Make the project
-
-Format the project, check for code quality, check for compliance,
-perform unit testing, build distributables, build documentation,
-and run the application to display its version.
+Complete build pipeline - run all checks, build, and show version
 
 commands:
- - Task: fe:show-env
- - Task: format
- - Task: lint
+ - Task: env:check
+ - Task: check
  - Task: execute-pre-commit
- - Task: fe:build
- - Task: fe:update-env
+ - Task: build
+ - Task: env:sync
  - Task: check-licenses
- - Task: coverage
- - Task: metrics
- - Task: build-docs
- - Task: version
+ - Task: test:coverage
+ - Task: metrics:summary
+ - Task: docs:build
+ - Task: version:current
 ```
 
 Yes, I like my make to do a lot. Feel free to change to your preferences.
 
 Real quick
 
-- `fe:show-env` just prints info about your virtual environment.
-- `format` formats your code using ruff and blacken-docs.
-- `lint` checks your code for problems.
+- `env:check` verifies the required tools are installed.
+- `check` runs the quality gate: emoji fix, `format`, `lint`,
+  `metrics:complexity`, `check-pyproject`, and `test:parallel`.
 - `execute-pre-commit` this is the task that pre-commit calls, so doing here too
   reduces blocked commits...
-- `fe:build` builds your project using the current front end.
-- `fe:update-env` updates your virtual environment. Necessary to make current
+- `build` runs `uv build` to create the wheel and sdist in `dist/`.
+- `env:sync` updates your virtual environment. Necessary to make current
   pyproject.toml values available to metadata.
 - `check-licenses` useful when using REUSE to catch new files without
   copyright/license header.
-- `coverage` runs pytest with coverage with the python specified in
-  pyproject.toml.
-- `metrics` here's another you may want to customize.
-- `build-docs` generates project documentation into `site/`. To view, run
-  `task serve-docs` or `task docs`.
-- `version` runs your program with a `--version` option. This is a smoke test of
-  your program.
+- `test:coverage` runs pytest with coverage reports in `metrics/`.
+- `metrics:summary` generates radon JSON reports into `metrics/`.
+- `docs:build` generates project documentation into `site/`. To view, run
+  `task docs:serve` or `task docs`.
+- `version:current` prints the version from pyproject.toml. To smoke-test the
+  installed program itself, run `task main -- --version`.
 
-Currently `execute-commit` just calls `check-pyproject`.
+Currently `execute-pre-commit` just calls `check-pyproject` via the `pre-commit`
+task.
 
-Taking a look at the docs task:
+The `docs` namespace wraps Zensical:
 
-```console
-➤ task docs --summary
-task: docs
+- `task docs` (or `task docs:serve`) starts the dev server with live reload
+- `task docs:build` builds the site into `site/`
+- `task docs:open` serves and opens the browser
+- `task docs:watch` builds then serves
 
-Create the project documentation and open in the browser.
-
-commands:
- - Task: build-docs
- - Task: serve-docs
-```
-
-Note that build-docs is included in the make task, so you might want to just run
-`task serve-docs` and examine your documentation. Now if you were in a
-documentation editing phase, then the `task docs` would both build and show the
-built documentation.
-
-Note: "fe:" prefix stands for "front-end". When you switch development systems
-some taskfiles are symbolically linked to `taskfiles/front-end.yaml` and
-`taskfiles/front-end-vars.yaml` which contain development system specific tasks
-and variables:
+Environment management lives in the `env` namespace:
 
 ```console
-➤ ls -l taskfiles
-total 24
-lrwxrwxrwx 1 royw royw   15 Aug  7 22:00 front-end-vars.yaml -> hatch-vars.yaml
-lrwxrwxrwx 1 royw royw   10 Aug  7 22:00 front-end.yaml -> hatch.yaml
--rw-rw-r-- 1 royw royw  568 Aug  7 22:00 hatch-vars.yaml
--rw-rw-r-- 1 royw royw 2226 Aug  7 22:00 hatch.yaml
--rw-rw-r-- 1 royw royw  574 Aug  7 22:00 poetry-vars.yaml
--rw-rw-r-- 1 royw royw 1561 Aug  7 22:00 poetry.yaml
--rw-rw-r-- 1 royw royw  598 Aug  7 22:00 setuptools-vars.yaml
--rw-rw-r-- 1 royw royw 2294 Aug  7 22:00 setuptools.yaml
+➤ task env:install   # first-time setup: check tools + sync
+➤ task env:sync      # uv sync --all-extras into .venv/
+➤ task env:resync    # delete .venv/ and sync fresh
+➤ task env:clean     # remove caches, dist/, site/
 ```
 
-The main `Taskfile.yaml` loads the `front-end*.yaml` files into the "fe:"
-namespace. You will probably very seldom, if ever, run "fe:" tasks directly.
-Look at the `switch-to-*` tasks if you want to see how this works.
-
-Let's remove the init, switch, make, and make sub-tasks discussed above from the
-available task list:
-
-```console
-* check-reuse:                Check if project is REUSE compliant.
-* clean:                      Remove virtual environments and generated files.
-* lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
-* lockfiles-enable:           Enable backend to use requirements.txt files managed by pip-compile as lock files.
-* main:                       Run the __main__ module code, passing arguments to the module.  Example: task main -- --version
-* make-env:                   Create and update virtual environment
-* pypi-version:               Get the current version of the given package(s) from pypi and output as PEP508 dependency specifier(s).
-* reuse-disable:              Disable using SPDX reuse for enforcing copyright and license.
-* reuse-enable:               Enable using SPDX reuse for enforcing copyright and license.
-* reuse-lint:                 Perform reuse checks if pyproject.toml: tools.taskfile.reuse is set to "enabled"
-* test:                       Run the unit tests for the supported versions of python.
-```
-
-and look at pre-commit task which is invoked in .pre-commit-config.yaml when ran
-by pre-commit in the build task.
-
-```console
-➤ task pre-commit --summary
-task: pre-commit
-
-Must pass before allowing version control commit.
-
-commands:
- - Task: check-pyproject
-```
-
-The `test` task runs pytest for each of the supported python versions while the
-`coverage` task uses the supported python version from the pyproject.toml file.
-
-```console
-➤ task test --summary
-task: test
-
-Run the unit tests for the supported versions of python.
-
-commands:
- - Task: fe:unit-test
-
-➤ task fe:unit-test --summary
-task: fe:unit-test
-
-(task does not have description or summary)
-
-commands:
- - hatch -- test --show
- - hatch -- test --all
-
-➤ task coverage --summary
-task: coverage
-
-Run the unit tests with coverage.
-
-commands:
- - hatch run -- test:pytest --cov-report term-missing --cov-report json:metrics/coverage.json --cov=foobar tests
-```
-
-Pytest and Coverage have configuration options in `pyproject.toml`
-(`tool.pytest` and `tool.coverage` tables).
-
-Removing the `test` and `pre-commit` tasks from the available task list:
-
-```console
-* check-reuse:                Check if project is REUSE compliant.
-* clean:                      Remove virtual environments and generated files.
-* lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
-* lockfiles-enable:           Enable backend to use requirements.txt files managed by pip-compile as lock files.
-* main:                       Run the __main__ module code, passing arguments to the module.  Example: task main -- --version
-* make-env:                   Create and update virtual environment
-* pypi-version:               Get the current version of the given package(s) from pypi and output as PEP508 dependency specifier(s).
-* reuse-disable:              Disable using SPDX reuse for enforcing copyright and license.
-* reuse-enable:               Enable using SPDX reuse for enforcing copyright and license.
-* reuse-lint:                 Perform reuse checks if pyproject.toml: tools.taskfile.reuse is set to "enabled"
-```
-
-The `clean` task is pretty self-evident. If you want a totally clean
-environment, then running clean followed by a `switch-to-*` task or the `make`
-task will do the job:
+The `clean` task at the root additionally removes `.tox`, `metrics/`,
+`test-install/`, lock files, and other generated files:
 
 ```console
 ➤ task clean
-➤ task switch-to-poetry
-```
-
-or
-
-```console
-➤ task clean
+➤ task env:install
 ➤ task make
 ```
 
-or
-
-```console
-➤ task clean
-➤ task make-env
-➤ task update-env
-```
-
-The `make-env` creates the virtual environment while `update-env` pip installs
-your project into the virtual environment.
-
 The reuse tasks support using the SPDX reuse system. You may enable or disable
-using the system. The `reuse-lint` task is usually called by the `lint` task and
+using the system. The `lint:reuse` task is usually called by the `lint` task and
 just conditionally runs "reuse lint" if reuse is enabled in the pyproject.toml
 file's `tool.taskfile` table. If you do not want reuse, you might want to remove
 it from the `.pre-commit-config.yaml` file.
 
-Now we are down to
+`version:pypi` queries pypi.org for the latest version of a package:
 
 ```console
-* lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
-* lockfiles-enable:           Enable backend to use requirements.txt files managed by pip-compile as lock files.
-* main:                       Run the __main__ module code, passing arguments to the module.  Example: task main -- --version
-* pypi-version:               Get the current version of the given package(s) from pypi and output as PEP508 dependency specifier(s).
-```
-
-`pypi-version` simply queries pypi.org for the latest version of a package:
-
-```console
-➤ task pypi-version -- requests
-task: [pypi-version] scripts/latest_pypi_version.sh requests
+➤ task version:pypi -- requests
 requests>=2.32.3
 ```
 
 The output is a version specifier that can be copied into
 `project.dependencies`. Not as nice as poetry's `add` command.
 
-`lockfiles-*` or used by hatch and setuptools to enable/disable using
-pip-compile to resolve dependencies.
+The `test` namespace runs pytest:
 
-And that leaves us with the main task, which is just a shortcut for running the
-project in the project manager's virtual environment. Try it:
+- `task test` (or `task test:sequential`) — all tests, no coverage
+- `task test:parallel` — all tests with pytest-xdist
+- `task test:coverage` — tests with coverage reports
+- `task test:all` — tests under every Python listed in `.python-versions`
+- `task test:tox` — the tox matrix from `tox.ini`
+
+`version:bump`, `version:bump:minor`, and `version:bump:major` use
+version-bumper (this project, dogfooding) to bump the version in pyproject.toml
+and commit the change; `release:prepare` then validates the working tree,
+updates `CHANGELOG.md`, and builds the release, and `release:tag` pushes the
+release tag to GitHub.
+
+And the `run`/`main` tasks are shortcuts for running the project in the uv
+virtual environment. Try it:
 
 ```console
-➤ task main -- --help
+➤ task run -- --help
+➤ task main -- --version
 ```
 
 Note, you do need the "--" after the task name.
 
-### Adding a dependency using poetry
+### Adding a dependency
 
-Add the dependency using the poetry CLI.
-
-```console
-poetry add --group dev some_tool
-task build
-```
-
-The build ought to fail as [project] and [tool.poetry] dependencies are now out
-of sync. But the build output includes the PEP 508 dependency just added that
-you can copy and paste into the [project] table's appropriate dependency.
-
-```console
-task build
-```
-
-Should pass this time.
-
-### Adding a dependency using hatch
-
-Optionally run `task pypi-version` to retrieve the latest version of a package
+Optionally run `task version:pypi` to retrieve the latest version of a package
 on pypi. Ex:
 
 ```console
-➤ task pypi-version -- requests
-task: [pypi-version] scripts/latest_pypi_version.sh requests
+➤ task version:pypi -- requests
 requests>=2.32.3
 ```
 
@@ -545,17 +355,17 @@ Manually edit the `pyproject.toml` file and add the dependency to both [project]
 and [tool.poetry] dependency tables. Then running
 
 ```console
-task build
+task make
 ```
 
-Will show any version specifier mismatches...
+Will show any version specifier mismatches, courtesy of `check_pyproject`.
 
 ### Summary
 
 Yes, there are more tasks than I like. In real use, you usually settle on one
 development system and once settled in, your workflow should be something like:
 
-```console
+```text
 edit
 task make
 ...
@@ -563,10 +373,10 @@ edit
 task make
 task test
 
-task doc
+task docs
 ...
 edit
-task doc
+task docs
 
 git add
 git commit
@@ -588,8 +398,9 @@ For practical purposes, `pyproject.toml` has three top level tables:
 - project
 - tool
 
-The `build-system` specifies which build backend is in use by the project. This
-table is controlled with the `switch-to-*` tasks.
+The `build-system` specifies which build backend is in use by the project.
+`scripts/swap_build_system.py` can rewrite this table if you ever need a
+different PEP 517 backend.
 
 The `project` contains the project metadata and dependencies that are used by
 pretty much all tools except poetry which keeps the metadata in `tools.poetry`
@@ -608,54 +419,34 @@ defined in the project table, and therefore poetry correctly used `tool.poetry`
 table). As of today, we have to deal with the pain of duplicated data in
 `pyproject.toml`.
 
-Therefore, I created `check_pyproject` utility that checks that duplicated
-fields in `project` and `tool.poetry` tables have equivalent values. Equivalent
-is used intentionally here as, for example, `project` dependencies use PEP 508
-specifiers while poetry has their own tilde notation, which `check_pyproject`
-translates to PEP 508 for comparison purposes. There are a few leftover fields
-that cannot be compared, for example license, and are emitted as a warning to
-the user to manually verify.
+The `check_pyproject` utility checks that duplicated fields in `project` and
+`tool.poetry` tables have equivalent values. Equivalent is used intentionally
+here as, for example, `project` dependencies use PEP 508 specifiers while
+poetry has their own tilde notation, which `check_pyproject` translates to
+PEP 508 for comparison purposes. There are a few leftover fields that cannot
+be compared, for example license, and are emitted as a warning to the user to
+manually verify. It runs via `task check-pyproject`, which is invoked from
+`task pre-commit` and `task make`.
 
 `check_pyproject` doesn't try to fix any problems. Its main purpose is to catch
-issues that may creep in. For example: say you are using poetry, and naturally
-do a `poetry add --group dev foo`. `check_pyproject` will point out that
-`project.optional-dependencies.dev` table does not have 'foo' while
-`tool.poetry.group.dev.dependencies` has 'foo>=0.1.1\<0.2.0', expecting you to
-simply copy the dependency specifier and paste it into the correct project
-table.
+issues that may creep in. For example: say you add a dependency to
+`tool.poetry.group.dev.dependencies` and forget the matching
+`project.optional-dependencies.dev` entry. `check_pyproject` will point out the
+tables are out of sync, expecting you to simply copy the dependency specifier
+and paste it into the correct project table.
 
 ### virtual environments
 
-Both poetry and hatch make use of virtual environments. For Setuptools, a
-virtual environment is recommended, so we use one. To enable all development
-systems to share the same virtual environment and to share the same virtual
-environment with PyCharm, the project's `.venv/` virtual environment is used.
-
-For poetry, the `task switch-to-poetry` sets the virtualenvs.in-project config
-to true.
-
-```console
-➤ poetry config virtualenvs.in-project true
-```
-
-For hatch, the type and path are set in the default environment which the other
-environments inherit from.
-
-```toml
-[tool.hatch.envs.default]
-type = "virtual"
-path = ".venv"
-```
-
-Finally, for pycharm:
+uv creates and manages the project's `.venv/` virtual environment. The same
+`.venv/` can be shared with PyCharm:
 
 ```text
 Settings - Project - Python Interpreter - Virtual Environment - Existing - Location:  .venv
 ```
 
 Note, if you `task clean`, which deletes the .venv/ directory, then you ought to
-recreate the virtual environment before using pycharm. The easiest is to just do
-a `task run true` but any `task run ...` or `task shell` will do.
+recreate the virtual environment before using pycharm. The easiest is to run
+`task env:sync`.
 
 ### src/ layout
 
@@ -663,29 +454,32 @@ The file structure is:
 
 ```text
 .
-.venv/                    # virtual environment shared by: hatch, poetry, & IDE
+.venv/                    # virtual environment managed by uv, shared with the IDE
 .reuse/                   # generated reuse templates
 dist/                     # generated distribution files
-docs/                     # documentation source files
+docs/                     # documentation source files (symlinks to root *.md)
 LICENSES/                 # license files
 metrics/                  # generated metrics reports
 node_modules              # generated by pre-commit
 scripts/                  # project build scripts
 site/                     # generated documentation
 src/                      # project source files
+taskfiles/                # domain taskfiles (Taskfile-*.yml) and helpers/
 tests/                    # unit test files
 .coverage                 # generated coverage database file
 .gitignore                # files not to check in to git
-.pre-commit-config-yaml   # pre-commit config file
-.python-version           # generated by pyenv list of python versions
+.pre-commit-config.yaml   # pre-commit config file
+.pymarkdown.json          # pymarkdownlnt markdown lint config
+.python-version           # primary python versions (first line is used by uv)
+.python-versions          # python versions used by `task test:all`
+.shellcheckrc             # shellcheck configuration
+CHANGELOG.md              # project changelog
 DEV-README.md             # this file
-mkdocs.yml                # mkdocs documentation system config file
-poetry.lock               # poetry resolved dependency lock file
+zensical.toml             # zensical documentation system config file
+uv.lock                   # uv resolved dependency lock file
 README.md                 # Standard README file in markdown format
 reuse.spdx                # generated bill of materials
-Taskfile.yml              # link to active taskfile
-Taskfile-hatch.yml        # hatch based taskfile
-Taskfile-poetry.yml       # poetry based taskfile
+Taskfile.yml              # root taskfile
 tox.ini                   # tox configuration file
 ```
 
@@ -697,23 +491,18 @@ the traditional `pytest.ini` file.
 
 #### tox
 
-When using poetry, multiple python testing is via tox, with `tox.ini` being the
-configuration file.
+Multiple python testing is via tox, with `tox.ini` being the configuration file.
+Run it with `task test:tox`.
 
 #### matrix testing
 
-When using hatch, pytest is run on each version of python in the test matrix in
-`pyproject.toml`:
-
-```toml
-[[tool.hatch.envs.test.matrix]]
-python = ["3.11", "3.12"]
-```
+`task test:all` runs pytest under each python listed in `.python-versions` using
+`uv run --python`.
 
 #### coverage
 
 Code coverage is performed using the default python version to run pytest +
-coverage.
+coverage, with reports written to `metrics/` via `task test:coverage`.
 
 ### lint
 
@@ -721,20 +510,14 @@ I'm a big fan of letting the computer find my issues, yes I like linters. So
 there are a few linters in the lint task, some of which overlap.
 
 ```console
-➤ task lint --summary
-task: lint
-
-Perform static code analysis.
-
-commands:
- - poetry run -- ruff check --config pyproject.toml --fix src tests
- - poetry run -- scripts/run-mypy-all-python-versions.sh
- - poetry run -- fawltydeps --detailed || true
- - poetry run -- reuse lint
- - poetry run -- pyupgrade --py311-plus
- - scripts/fail_on_regex_match.sh "PyBind|Numpy|Cmake|CCache|Github|PyTest"
- - git ls-files -z -- "*.sh" | xargs -0 poetry run -- shellcheck
+➤ task lint
 ```
+
+runs ruff, mypy, pymarkdownlnt, emoji checks, deadcode, `__init__.py` package
+checks, hardcoded `/tmp/` path checks, fawltydeps, the improper-capitalization
+grep, shellcheck, and reuse lint over `src/`. Related tasks: `lint:tests`,
+`lint:scripts`, `lint:mypy:all` (mypy across `.python-version` interpreters),
+`lint:duplication`, and `lint:pylint`.
 
 Note the use of two scripts. `scripts/run-mypy-all-python-versions.sh` and
 `scripts/fail_on_regex_match.sh`. Both replace or mimic pre-commit tasks.
@@ -751,16 +534,16 @@ major.minor version in the .python-version file which is controlled by pyenv.
 This is a simple test that searches for some common capitalization mistakes. The
 intent is to find these problems in the build task instead of in the pre-commit.
 
-### mkdocs
+### zensical
 
-The configuration file for `mkdocs` is `mkdocs.yml`. The source file is
-`docs/index.md` which is just a symbolic link to the project's `README.md` file.
-Also by default the project's API is documented in the **code reference**
-section using the code's docstrings. The HTML output is written to `site/`
-directory.
+The configuration file for `zensical` is `zensical.toml`. The source files are
+`docs/index.md` and `docs/DEV-README.md`, which are just symbolic links to the
+project's `README.md` and `DEV-README.md` files. Also by default the project's
+API is documented in the **code reference** section using the code's
+docstrings. The HTML output is written to `site/` directory.
 
-Note that `scripts/gen_ref_pages.py` supports automatic API generation and is
-used in `mkdocs.yml`.
+The `api-autonav` plugin generates the API reference pages and navigation
+automatically, with `mkdocstrings` handling docstring extraction.
 
 While the default documentation is simple, it should suffice for most simple
 projects and is easily expandable for more complex projects.
@@ -769,7 +552,7 @@ projects and is easily expandable for more complex projects.
 
 Pre-commit is one of those love/hate relationships. I like sanitizing changes
 going into my repo. But really dislike commits being blocked. The solution is
-for `task build` to run the pre-commit checks. So once you have a passing build,
+for `task make` to run the pre-commit checks. So once you have a passing build,
 it really ought to be committable.
 
 The pre-commit checks are defined in `.pre-commit-config.yaml` which includes
@@ -783,20 +566,13 @@ Must pass before allowing version control commit.
 
 commands:
  - Task: check-pyproject
- - Task: tests
 ```
 
-### poetry.lock
+### uv.lock
 
-Poetry will resolve dependencies then write them into the `poetry.lock` file,
-which probably should in your version control system. The purpose of the
-lockfile is to ensure that exactly the same versions of all the dependencies are
-installed each time.
-
-Hatch currently does not have an equivalent feature. There is a plugin,
-[hatch-pip-compile](https://juftin.com/hatch-pip-compile/) that manages project
-dependencies and lockfiles. References
-[Feature request: Lock file support for applications](https://github.com/pypa/hatch/issues/749#top)
+uv resolves dependencies then writes them into the `uv.lock` file, which is
+gitignored in this project. The lockfile is regenerated with `uv lock` after
+editing `pyproject.toml` dependencies, and `task env:sync` applies it.
 
 ### reuse
 
@@ -817,12 +593,10 @@ pyproject.toml:
 # You should not directly edit this setting.  Instead, use the tasks "task reuse-enable" and
 # "task reuse-disable" as they also update the .git/hooks/pre-commit to either skip or not
 # skip the reuse hook.
-reuse = "disabled"
+reuse = "enabled"
 ```
 
-and split running reuse lint from the `lint` task to a new `reuse-lint` task
-dependent upon the above reuse setting. All controlled with the `reuse-enable`
-and `reuse-disable` tasks
+All controlled with the `reuse-enable` and `reuse-disable` tasks.
 
 ### git
 
@@ -833,12 +607,17 @@ assumed not using GitHub, so no GitHub actions.
 ### Build tools
 
 - [loguru](https://loguru.readthedocs.io) improved logging.
-- [pytest](https://docs.pytest.org) unit testing.
+- [packaging](https://packaging.pypa.io/) PyPA version spec (PEP 440) handling.
 - [pathvalidate](https://pathvalidate.readthedocs.io)
+- [tomlkit](https://tomlkit.readthedocs.io) style-preserving TOML parsing.
+- [pytest](https://docs.pytest.org) unit testing.
 - [tox](https://tox.wiki) multiple python testing.
 - [radon](https://radon.readthedocs.io) code metrics.
+- [complexipy](https://github.com/rohaquinlop/complexipy) cognitive complexity.
 - [Ruff](https://docs.astral.sh/ruff/) is an extremely fast Python linter and
   code formatter, written in Rust.
+- [deadcode](https://github.com/albertas/deadcode) dead code detection.
+- [pylint](https://pylint.readthedocs.io/) static analysis (duplicate code).
 - [FawltyDeps](https://github.com/tweag/FawltyDeps) is a dependency checker for
   Python that finds undeclared and/or unused 3rd-party dependencies in your
   Python project.
@@ -857,43 +636,33 @@ used list in your [pyproject.toml], like:
 [tool.fawltydeps]
 code = ["src"]  # Only search for imports under ./src
 deps = ["pyproject.toml"]  # Only look for declared dependencies here
-ignore_unused = ["radon", "pytest-cov", "pytest", "tox", "fawltydeps", "mkdocs", "mkdocstrings-python",
-  "mkdocs-literate-nav", "mkdocs-section-index", "ruff", "mkdocs-material", "mkdocs-gen-files",]
+ignore_unused = ["radon", "pytest-cov", "pytest", "tox", "fawltydeps", "zensical",
+  "mkdocstrings-python", "ruff", "deadcode", "pylint", "complexipy",]
 ```
 
 ### Documentation tools
 
 After years of suffering with the complexity of sphinx and RST (the PyPA
-recommended documentation tool), this project uses MkDocs and MarkDown.
+recommended documentation tool), this project uses Zensical and MarkDown.
 Whoooooop!
 
-**_Here is a big THANK YOU to the MkDocs team, the plugin teams, and the theme
-teams!_**
+**_Here is a big THANK YOU to the Zensical team!_**
 
 **_Fantastic!_**
 
 Plugins do a nice job of
 [automatic code reference](https://mkdocstrings.github.io/recipes/#automatic-code-reference-pages),
-and a fantastic theme from the mkdocs-material team!
+and the built-in theme from the mkdocs-material team!
 
-Configuration is in the `mkdocs.yml` file and the `docs/` and `scripts/`
-directories.
+Configuration is in the `zensical.toml` file and the `docs/` directory.
 
-The `task docs` will build the documentation into a static site, `site/`, and
-run a server at <http://localhost:8000/> and open the page in your browser.
+The `task docs` will serve the documentation with live reload at
+<http://localhost:8000/>. Use `task docs:build` to generate the static site
+into `site/`, or `task docs:open` to also open the page in your browser.
 
-- [MkDocs](https://www.mkdocs.org/) Project documentation with Markdown.
-- [mkdocs-gen-files](https://github.com/oprypin/mkdocs-gen-files) Plugin for
-  MkDocs to programmatically generate documentation pages during the build
-- [mkdocs-literate-nav](https://github.com/oprypin/mkdocs-literate-nav) Plugin
-  for MkDocs to specify the navigation in Markdown instead of YAML
-- [mkdocs-section-index](https://github.com/oprypin/mkdocs-section-index) Plugin
-  for MkDocs to allow clickable sections that lead to an index page
+- [Zensical](https://zensical.org/) Project documentation with Markdown.
 - [mkdocstrings](https://mkdocstrings.github.io/) Automatic documentation from
-  sources, for MkDocs.
-- [catalog](https://github.com/mkdocs/catalog) Catalog of MkDocs plugins.
-- [mkdocs-material](https://squidfunk.github.io/mkdocs-material/) Material
-  theme.
+  sources.
 
 ## CLIBones
 
@@ -920,12 +689,12 @@ def main(args: list[str] | None = None) -> int:
     return exit_code
 ```
 
-Please look in the `{app_package}/__main__.py` for more details on adding
+Please look in the `version_bumper/__main__.py` for more details on adding
 argument options and parsers. And to complete the earlier forward reference,
 `ApplicationSettings` is the parent class to `Settings` and contains the
 argument parsing.
 
-The CLIBones files are located in `{app_package}/clibones` package.
+The CLIBones files are located in the `version_bumper/clibones` package.
 
 Feel free to rip clibones out and roll your own bones. ;-)
 
@@ -934,14 +703,15 @@ Feel free to rip clibones out and roll your own bones. ;-)
 The architecture used is a Settings context manager that handles all the command
 line and config file argument definition, parsing, and validation.
 
-The application's entry point is in `{app_package}/__main__.py`. In
-`__main.py__` there are several TODOs that you will need to visit and clear.
+The application's entry point is in `version_bumper/__main__.py`. The `main()`
+function builds the `bump`, `version`, `set`, `get`, and `release` subcommands,
+each wired to a handler in `version_bumper/commands.py`.
 
 The application may be run with any of the following:
 
-- `python3 -m {app_package} --help`
-- `poetry run python3 -m {app_package} --help`
-- `task main --help`
+- `python3 -m version_bumper --help`
+- `task run -- --help`
+- `task main -- --help`
 
 So in general, for each command line argument you ought to:
 
@@ -951,12 +721,6 @@ So in general, for each command line argument you ought to:
 
 Refer to `application_settings.py` which implements help and logging as
 examples.
-
-The `__example_application()` demonstrates using a `GracefulInterruptHandler` to
-capture ^C for a main loop.
-
-Next take a look at `main.main()` which demonstrates the use of the Settings
-context manager.
 
 The `Settings` does have a few extra features including:
 

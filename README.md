@@ -211,25 +211,17 @@ Please see the unit tests in tests/ directory for more examples.
   ```
 
   - Install [uv](https://docs.astral.sh/uv/)
-  - Optionally install [Poetry](https://python-poetry.org/)
-  - Optionally install [Hatch](https://hatch.pypa.io/)
-  - Optionally install [setuptools](https://setuptools.pypa.io/)
-    - Install [build](https://build.pypa.io/)
 
-  Install the package using the default `uv` workflow. Example:
+  Install the package using the `uv` workflow. Example:
 
   - `git clone git@github.com:royw/version_bumper.git`
   - `cd version_bumper`
-  - `task switch-to-uv`
-  - `task init`
+  - `task env:install`
   - `task make`
-
-  You can still switch to `poetry`, `hatch`, or `setuptools` later with the
-  corresponding `task switch-to-*` command.
 
 _Note, `task init` will run `git init .`, `git add` the initial project files,
 and do a `git commit`. If you are using another VCS, please first edit the init
-task in the `Taskfile.yaml` file._
+task in the `Taskfile.yml` file._
 
 See the [Developer README](DEV-README.md) for detailed information on the
 development environment.
