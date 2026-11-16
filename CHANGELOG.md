@@ -22,19 +22,18 @@ and this project adheres to
 
 ## [0.2.1] - 2026-11-15
 
-### Added
-
 ### Changed
+
+- `uv.lock` is now tracked in version control; `task version:bump` commits it
+  alongside `pyproject.toml`.
+- `task env:check` uses `uv tool run` for pymarkdownlnt instead of relying on
+  a global tool install.
 
 ### Fixed
 
-## [0.2.1] - 2026-11-15
-
-### Added
-
-### Changed
-
-### Fixed
+- `task release:prepare` runs pre-commit hooks before the clean-tree gate so
+  hook rewrites cannot land mid-pipeline, and warns when uncommitted changes
+  remain (the project is not ready for `task release:tag`).
 
 ## [0.2.0] - 2026-11-15
 

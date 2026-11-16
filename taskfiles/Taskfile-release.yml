@@ -54,9 +54,16 @@ tasks:
           exit 1
         fi
 
-        if ! grep -A 5 "## \[Unreleased\]" CHANGELOG.md | grep -q "^- \|^### "; then
+        if ! awk '/^## \[Unreleased\]/{f=1; next} /^## /{f=0} f && /^- /{found=1} END{exit !found}' CHANGELOG.md; then
           echo "❌ Error: [Unreleased] section is empty"
           echo "💡 Commit your changes first to auto-update CHANGELOG"
+          exit 1
+        fi
+
+        # Refuse to release a version that already has a CHANGELOG section
+        if grep -q "^## \[{{.NEW_VERSION}}\]" CHANGELOG.md; then
+          echo "❌ Error: CHANGELOG.md already has a [{{.NEW_VERSION}}] section"
+          echo "💡 Was release:prepare already run? Remove the duplicate section first."
           exit 1
         fi
 
