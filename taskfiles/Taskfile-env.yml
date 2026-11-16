@@ -27,7 +27,7 @@ tasks:
           python taskfiles/helpers/task-env-helper.py pip-installer-version
           pipxu
         silent: true
-      - pymarkdownlnt version || true
+      - uv tool run pymarkdownlnt version || true
     silent: true
 
   install:
