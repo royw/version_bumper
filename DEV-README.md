@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: 2024 Roy Wright
 SPDX-License-Identifier: MIT
 -->
 
-# Welcome to this project's development environment!
+# Welcome to this project's development environment
 
 What I'll attempt to do is explain the tool choices, their configuration, and
 their interactions. Please note that development environments are a snapshot of
@@ -46,7 +46,8 @@ can hope for is preparing you for the start of this voyage! ;-)
       - [FawltyDeps](#fawltydeps)
     - [Documentation tools](#documentation-tools)
   - [CLIBones](#clibones) * [Architecture](#architecture)
-  <!-- TOC -->
+
+<!-- /TOC -->
 
 ## Background
 
@@ -105,7 +106,7 @@ remember when they were new...).
 One more detail, I'm very much old school (ok, before python existed). The
 proper way to build a project is:
 
-```
+```console
 config
 make
 make test
@@ -148,19 +149,19 @@ Support:
 
 Create the project with (if you want to be able to resync from the template):
 
-```
+```console
 cruft create https://github.com/royw/cookiecutter-clibones
 ```
 
 or
 
-```
+```console
 cookiecutter https://github.com/royw/cookiecutter-clibones
 ```
 
 then answering the project questions. To use, you need to run:
 
-```
+```console
 cd program_slug         # from the cookiecutter questions
 pyenv local 3.11 3.12   # or whatever python versions you need
 task switch-to-uv
@@ -172,7 +173,7 @@ The framework is now ready for all of your good stuff.
 
 A couple of useful commands:
 
-```
+```console
 task                # shows available tasks
 less Taskfile.yml   # shows the commands that form each task.  Feel free to customize.
 uv lock             # refresh the uv.lock file from pyproject.toml
@@ -184,7 +185,7 @@ uv lock             # refresh the uv.lock file from pyproject.toml
 
 Let's start with just running task:
 
-```
+```console
 ➤ task
 task: [default] task --list
 task: Available tasks for this project:
@@ -223,19 +224,19 @@ task: Available tasks for this project:
 Cool, so looking over the list I'd guess the first thing I ought to do after
 creating the project using cookiecutter is to initialize it:
 
-```
+```console
 ➤ task init
 ```
 
 then let's just go for broke and:
 
-```
+```console
 ➤ task make
 ```
 
 Seriously, to start a new project:
 
-1. cookiecutter https://github.com/royw/cookiecutter-clibones
+1. cookiecutter <https://github.com/royw/cookiecutter-clibones>
 1. cd {your-project-name}
 1. task switch-to-uv
 1. task init
@@ -248,25 +249,25 @@ errors, make it,...
 
 But say I prefer hatch, it is easy to switch:
 
-```
+```console
  ➤ task switch-to-hatch
 ```
 
 or switch back to the default uv workflow with:
 
-```
+```console
  ➤ task switch-to-uv
 ```
 
 or maybe setuptools:
 
-```
+```console
  ➤ task switch-to-setuptools
 ```
 
 and to switch back to poetry with:
 
-```
+```console
 ➤ task switch-to-poetry
 ```
 
@@ -276,7 +277,7 @@ Note, the editing of the pyproject.toml file to support the switch tasks is in
 So now the project is building clean, whoooop! Before proceeding, let's take a
 look at what the build task does:
 
-```
+```console
 ➤ task make --summary
 task: make
 
@@ -326,7 +327,7 @@ Currently `execute-commit` just calls `check-pyproject`.
 
 Taking a look at the docs task:
 
-```
+```console
 ➤ task docs --summary
 task: docs
 
@@ -347,7 +348,7 @@ some taskfiles are symbolically linked to `taskfiles/front-end.yaml` and
 `taskfiles/front-end-vars.yaml` which contain development system specific tasks
 and variables:
 
-```
+```console
 ➤ ls -l taskfiles
 total 24
 lrwxrwxrwx 1 royw royw   15 Aug  7 22:00 front-end-vars.yaml -> hatch-vars.yaml
@@ -367,7 +368,7 @@ Look at the `switch-to-*` tasks if you want to see how this works.
 Let's remove the init, switch, make, and make sub-tasks discussed above from the
 available task list:
 
-```
+```console
 * check-reuse:                Check if project is REUSE compliant.
 * clean:                      Remove virtual environments and generated files.
 * lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
@@ -384,7 +385,7 @@ available task list:
 and look at pre-commit task which is invoked in .pre-commit-config.yaml when ran
 by pre-commit in the build task.
 
-```
+```console
 ➤ task pre-commit --summary
 task: pre-commit
 
@@ -397,7 +398,7 @@ commands:
 The `test` task runs pytest for each of the supported python versions while the
 `coverage` task uses the supported python version from the pyproject.toml file.
 
-```
+```console
 ➤ task test --summary
 task: test
 
@@ -429,7 +430,7 @@ Pytest and Coverage have configuration options in `pyproject.toml`
 
 Removing the `test` and `pre-commit` tasks from the available task list:
 
-```
+```console
 * check-reuse:                Check if project is REUSE compliant.
 * clean:                      Remove virtual environments and generated files.
 * lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
@@ -446,21 +447,21 @@ The `clean` task is pretty self-evident. If you want a totally clean
 environment, then running clean followed by a `switch-to-*` task or the `make`
 task will do the job:
 
-```
+```console
 ➤ task clean
 ➤ task switch-to-poetry
 ```
 
 or
 
-```
+```console
 ➤ task clean
 ➤ task make
 ```
 
 or
 
-```
+```console
 ➤ task clean
 ➤ task make-env
 ➤ task update-env
@@ -477,7 +478,7 @@ it from the `.pre-commit-config.yaml` file.
 
 Now we are down to
 
-```
+```console
 * lockfiles-disable:          Disable backend to use requirements.txt files managed by pip-compile as lock files.
 * lockfiles-enable:           Enable backend to use requirements.txt files managed by pip-compile as lock files.
 * main:                       Run the __main__ module code, passing arguments to the module.  Example: task main -- --version
@@ -486,7 +487,7 @@ Now we are down to
 
 `pypi-version` simply queries pypi.org for the latest version of a package:
 
-```
+```console
 ➤ task pypi-version -- requests
 task: [pypi-version] scripts/latest_pypi_version.sh requests
 requests>=2.32.3
@@ -501,7 +502,7 @@ pip-compile to resolve dependencies.
 And that leaves us with the main task, which is just a shortcut for running the
 project in the project manager's virtual environment. Try it:
 
-```
+```console
 ➤ task main -- --help
 ```
 
@@ -511,7 +512,7 @@ Note, you do need the "--" after the task name.
 
 Add the dependency using the poetry CLI.
 
-```
+```console
 poetry add --group dev some_tool
 task build
 ```
@@ -520,7 +521,7 @@ The build ought to fail as [project] and [tool.poetry] dependencies are now out
 of sync. But the build output includes the PEP 508 dependency just added that
 you can copy and paste into the [project] table's appropriate dependency.
 
-```
+```console
 task build
 ```
 
@@ -531,7 +532,7 @@ Should pass this time.
 Optionally run `task pypi-version` to retrieve the latest version of a package
 on pypi. Ex:
 
-```
+```console
 ➤ task pypi-version -- requests
 task: [pypi-version] scripts/latest_pypi_version.sh requests
 requests>=2.32.3
@@ -543,7 +544,7 @@ pyproject.toml.
 Manually edit the `pyproject.toml` file and add the dependency to both [project]
 and [tool.poetry] dependency tables. Then running
 
-```
+```console
 task build
 ```
 
@@ -554,7 +555,7 @@ Will show any version specifier mismatches...
 Yes, there are more tasks than I like. In real use, you usually settle on one
 development system and once settled in, your workflow should be something like:
 
-```
+```console
 edit
 task make
 ...
@@ -633,14 +634,14 @@ environment with PyCharm, the project's `.venv/` virtual environment is used.
 For poetry, the `task switch-to-poetry` sets the virtualenvs.in-project config
 to true.
 
-```
+```console
 ➤ poetry config virtualenvs.in-project true
 ```
 
 For hatch, the type and path are set in the default environment which the other
 environments inherit from.
 
-```
+```toml
 [tool.hatch.envs.default]
 type = "virtual"
 path = ".venv"
@@ -648,7 +649,7 @@ path = ".venv"
 
 Finally, for pycharm:
 
-```
+```text
 Settings - Project - Python Interpreter - Virtual Environment - Existing - Location:  .venv
 ```
 
@@ -660,7 +661,7 @@ a `task run true` but any `task run ...` or `task shell` will do.
 
 The file structure is:
 
-```
+```text
 .
 .venv/                    # virtual environment shared by: hatch, poetry, & IDE
 .reuse/                   # generated reuse templates
@@ -704,7 +705,7 @@ configuration file.
 When using hatch, pytest is run on each version of python in the test matrix in
 `pyproject.toml`:
 
-```
+```toml
 [[tool.hatch.envs.test.matrix]]
 python = ["3.11", "3.12"]
 ```
@@ -719,7 +720,7 @@ coverage.
 I'm a big fan of letting the computer find my issues, yes I like linters. So
 there are a few linters in the lint task, some of which overlap.
 
-```
+```console
 ➤ task lint --summary
 task: lint
 
@@ -774,7 +775,7 @@ it really ought to be committable.
 The pre-commit checks are defined in `.pre-commit-config.yaml` which includes
 running `task pre-commit`.
 
-```
+```console
 ➤ task pre-commit --summary
 task: pre-commit
 
@@ -808,7 +809,7 @@ material reporting. Time will tell...
 Until then, I made using reuse optional. I added a table and setting to the
 pyproject.toml:
 
-```
+```toml
 ### local Taskfile.yml options (not Taskfile options)
 
 [tool.taskfile]
@@ -852,7 +853,7 @@ one small issue with it, it does not distinguish project dependencies from
 dev/test/doc/... dependencies. So you have to manually add any new tools to the
 used list in your [pyproject.toml], like:
 
-```
+```toml
 [tool.fawltydeps]
 code = ["src"]  # Only search for imports under ./src
 deps = ["pyproject.toml"]  # Only look for declared dependencies here
@@ -879,7 +880,7 @@ Configuration is in the `mkdocs.yml` file and the `docs/` and `scripts/`
 directories.
 
 The `task docs` will build the documentation into a static site, `site/`, and
-run a server at http://localhost:8000/ and open the page in your browser.
+run a server at <http://localhost:8000/> and open the page in your browser.
 
 - [MkDocs](https://www.mkdocs.org/) Project documentation with Markdown.
 - [mkdocs-gen-files](https://github.com/oprypin/mkdocs-gen-files) Plugin for
@@ -903,7 +904,7 @@ manager. Note that `Settings` uses argparse, giving you the power to have really
 nice arguments (sorry, couldn't resist). This makes your main function look
 something like:
 
-```
+```python
 def main(args: list[str] | None = None) -> int:
     """The command line applications main function."""
     exit_code: int = 0

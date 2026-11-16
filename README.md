@@ -25,7 +25,8 @@ ______________________________________________________________________
       - [Development Prerequisites](#development-prerequisites)
   - [License](#license)
   - [References](#references)
-  <!-- TOC -->
+
+<!-- /TOC -->
 
 ## Overview
 
@@ -69,7 +70,7 @@ What this means is:
 
 Let's demonstrate what version_bumper can do.
 
-```
+```console
 ➤ version_bumper
 usage: Version Bumper [-h] [--config FILE] [--save-config] [--save-config-as FILE] [-v] [--longhelp] [--loglevel {DEBUG,INFO,WARNING,ERROR,CRITICAL}] [--debug] [--quiet] [--logfile LOGFILE]
                       {bump,version,set,get,release} ...
@@ -81,7 +82,7 @@ informational options as an exercise for the reader.
 
 Valid help commands are:
 
-```
+```console
 ➤ version_bumper --help
 ➤ version_bumper set --help
 ➤ version_bumper get --help
@@ -90,7 +91,7 @@ Valid help commands are:
 
 Let's get the version(s):
 
-```
+```console
 ➤ version_bumper get
 project.version: 0.1.1
 tool.poetry.version: 0.1.1
@@ -98,14 +99,14 @@ tool.poetry.version: 0.1.1
 
 and as json:
 
-```
+```console
 ➤ version_bumper get --json
 {"project.version": "0.1.1", "tool.poetry.version": "0.1.1"}
 ```
 
 and as text:
 
-```
+```console
 ➤ version_bumper get --text
 0.1.1
 0.1.1
@@ -114,7 +115,7 @@ and as text:
 For getting the version in a bash script, you probably want to specify which
 version and get just a single value:
 
-```
+```console
 ➤ PROJECT_VERSION=$(version_bumper get --text --project)
 ➤ echo $PROJECT_VERSION
 0.1.1
@@ -122,35 +123,35 @@ version and get just a single value:
 
 Setting the version(s) in the pyproject is simple:
 
-```
+```console
 ➤ version_bumper version "1.2.3a4+54321" --json
 {"version": "1.2.3a4+54321"}
 ```
 
 Setting the prerelease part of the version without change any other part:
 
-```
+```console
 ➤ version_bumper set a 5 --json
 {"version": "1.2.3a5+54321"}
 ```
 
 Now let's say we want to bump the pre-release (a5):
 
-```
+```console
 ➤ version_bumper bump a --json
 {"version": "1.2.3a6"}
 ```
 
 Notice bumping clears everything to the right, unless you are bumping the epoch:
 
-```
+```console
 ➤ version_bumper bump epoch
 version: 1!1.2.3a6
 ```
 
 The set command can optional clear everything to the right:
 
-```
+```console
 ➤ version_bumper bump dev
 version: 1!1.2.3a6.dev1
 ➤ version_bumper set local "foo0123"
@@ -163,21 +164,21 @@ version: 1!1.5.0
 
 Let's set the epoch back to 0:
 
-```
+```console
 ➤ version_bumper set epoch 0
 version: 1.5.0
 ```
 
 And now make it a release candidate:
 
-```
+```console
 ➤ version_bumper bump rc --json
 {"version": "1.5.0rc1"}
 ```
 
 Finally let's make it the release version:
 
-```
+```console
 ➤ version_bumper release --json
 {"version": "1.5.0"}
 ```
@@ -205,7 +206,7 @@ Please see the unit tests in tests/ directory for more examples.
   _Note you may need to install some libraries for the pythons to compile
   cleanly._ _For example on ubuntu (note I prefer `nala` over `apt`):_
 
-  ```
+  ```console
   `sudo nala install tk-dev libbz2-dev libreadline-dev libsqlite3-dev lzma-dev python3-tk libreadline-dev`
   ```
 
