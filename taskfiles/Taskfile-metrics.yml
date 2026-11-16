@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2024 Roy Wright
+#
+# SPDX-License-Identifier: MIT
+
+version: "3"
+
+vars:
+  SRC:
+    sh: python taskfiles/helpers/task-metrics-helper.py src-paths pyproject.toml
+
+tasks:
+  # `task metrics` is equivalent to `task metrics:summary`
+  # intentionally not using a desc:, instead the summary: task has the description and indicates it is the default task
+  default:
+    cmds:
+      - task: summary
+    silent: true
+
+  # === Metrics ===
+
+  summary:
+    desc: Generate radon metrics reports into metrics/ (default metrics task)
+    summary:
+      Writes cyclomatic complexity, Halstead, maintainability index, and raw
+      metrics JSON reports
+    cmds:
+      - mkdir -p metrics
+      - uv run radon cc --show-complexity --json --min=A
+        --output-file=metrics/code-complexity.json {{.SRC}}
+      - cat metrics/code-complexity.json | uv run python3
+        scripts/metrics_cc_filter.py | head -n 20
+      - uv run radon hal --json --output-file=metrics/halstead-metrics.json
+        {{.SRC}}
+      - uv run radon mi --json --output-file=metrics/maintainability-index.json
+        {{.SRC}}
+      - uv run radon raw --json --output-file=metrics/raw-metrics.json {{.SRC}}
+    silent: true
+
+  complexity:
+    desc: Analyze code complexity with radon and complexipy
+    summary:
+      Reports cyclomatic and cognitive complexity for all functions and classes
+    deps:
+      - cyclomatic
+      - cognitive
+
+  cyclomatic:
+    desc: Analyze code complexity with radon
+    summary: Reports cyclomatic complexity for all functions and classes
+    cmds:
+      - echo "Checking complexity..."
+      - uv run radon cc --show-complexity {{.CLI_ARGS | default .SRC}} --min B
+    silent: true
+
+  cognitive:
+    desc: Analyze code complexity with complexipy
+    summary: Reports cognitive complexity for all functions and classes
+    cmds:
+      - echo "Checking cognitive complexity..."
+      - uv run complexipy --failed --max-complexity-allowed 15 --exclude
+        "*/clibones/*" {{.CLI_ARGS | default .SRC}}
+    silent: true

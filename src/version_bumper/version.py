@@ -42,7 +42,6 @@ class Version:
     PARSED_PARTS: Sequence[str] = ("epoch", "major", "minor", "patch", "pre", "post", "dev", "local")
     PRE_PARTS: Sequence[str] = ("a", "b", "c", "rc", "alpha", "beta", "pre", "preview")
     POST_PARTS: Sequence[str] = ("r", "rev", "post")
-    INT_PARTS: Sequence[str] = ("epoch", "major", "minor", "patch")
 
     # This version parsing regex is from:
     # https://packaging.python.org/en/latest/specifications/version-specifiers/#appendix-parsing-version-strings-with-regular-expressions

@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2024 Roy Wright
 #
 # SPDX-License-Identifier: MIT
+#
+# NOTE: Project standard violation - no code in __init__.py files
 
 """
 Documentation that will be shown with --longhelp goes here.

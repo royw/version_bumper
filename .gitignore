@@ -11,6 +11,7 @@ site/
 .nox/
 .reuse/
 .coverage
+coverage.xml
 uv.lock
 **/__pycache__/*.pyc
 reuse.spdx

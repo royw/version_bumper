@@ -8,13 +8,13 @@ SPDX-License-Identifier: MIT
 [![PyPI - Version](https://img.shields.io/pypi/v/version_bumper.svg)](https://pypi.org/project/version_bumper)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/version_bumper.svg)](https://pypi.org/project/version_bumper)
 
----
+______________________________________________________________________
 
 ## Table of Contents
 
 <!-- TOC -->
 
-- [Version Bumper](#Version Bumper)
+- \[Version Bumper\](#Version Bumper)
   - [Table of Contents](#table-of-contents)
   - [Overview](#overview)
   - [Getting Started](#getting-started)
@@ -27,8 +27,8 @@ SPDX-License-Identifier: MIT
     - [Adding a dependency using poetry](#adding-a-dependency-using-poetry)
     - [Adding a dependency using hatch](#adding-a-dependency-using-hatch)
   - [License](#license)
-  - [References](#references) _ [Build tools](#build-tools) _
-  [FawltyDeps](#fawltydeps) \* [Documentation tools](#documentation-tools)
+  - [References](#references) _ [Build tools](#build-tools) \_
+    [FawltyDeps](#fawltydeps) * [Documentation tools](#documentation-tools)
   <!-- TOC -->
 
 ## Overview
@@ -43,21 +43,27 @@ logging. [Poetry](https://python-poetry.org/) and
 
 After creating the project with:
 
-    cookiecutter https://github.com/royw/cookiecutter-clibones
+```
+cookiecutter https://github.com/royw/cookiecutter-clibones
+```
 
 and answering the project questions, this framework was created. To use, you
 need to run:
 
-    task init
-    task build
+```
+task init
+task build
+```
 
 The framework is now ready for all of your good stuff.
 
 A couple of useful commands:
 
-    task --list-all     # shows available tasks
-    less Taskfile.yml   # shows the commands that form each task.  Feel free to customize.
-    poetry lock         # for when the poetry.lock gets out of sync with pyproject.toml
+```
+task --list-all     # shows available tasks
+less Taskfile.yml   # shows the commands that form each task.  Feel free to customize.
+poetry lock         # for when the poetry.lock gets out of sync with pyproject.toml
+```
 
 ## Architecture
 
@@ -96,7 +102,9 @@ The `Settings` does have a few extra features including:
 ## Prerequisites
 
 - Install the task manager: [Task](https://taskfile.dev/)
+
 - Optionally install [pyenv-installer](https://github.com/pyenv/pyenv-installer)
+
   - Install dependent pythons, example:
 
     `pyenv local 3.11.9 3.12.3`
@@ -107,10 +115,15 @@ The `Settings` does have a few extra features including:
   `sudo nala install tk-dev libbz2-dev libreadline-dev libsqlite3-dev lzma-dev python3-tk libreadline-dev`
 
 - Recommended to upgrade pip to latest.
+
 - Optionally install [Poetry](https://python-poetry.org/)
+
 - Optionally install [Hatch](https://hatch.pypa.io/)
+
   - Install [pip-tools](https://pypi.org/project/pip-tools/)
+
 - Optionally install [setuptools](https://setuptools.pypa.io/)
+
   - Install [build](https://build.pypa.io/)
   - Install [pip-tools](https://pypi.org/project/pip-tools/)
   - Install [twine](https://twine.readthedocs.io/)
@@ -135,11 +148,13 @@ task in the `Taskfile-*.yml` files._
 The `Taskfile.yml` is used to build your workflow as a set of tasks. The initial
 workflow is:
 
-    task clean  # removes all build artifacts (metrics, docs,...)
-    task build  # lints, formats, checks pyproject.toml, and generates metrics, performs unit tests,
-                  performs multi-python version testing, and creates the package.
-    task docs   # creates local documentation, starts a local server, opens the home page of the documents in a browser.
-    task main   # launches the application in the poetry environment.
+```
+task clean  # removes all build artifacts (metrics, docs,...)
+task build  # lints, formats, checks pyproject.toml, and generates metrics, performs unit tests,
+              performs multi-python version testing, and creates the package.
+task docs   # creates local documentation, starts a local server, opens the home page of the documents in a browser.
+task main   # launches the application in the poetry environment.
+```
 
 This is a starting off point so feel free to CRUD the tasks to fit your needs,
 or not even use it.
@@ -148,17 +163,21 @@ or not even use it.
 
 The tasks that support switching the build system:
 
-    task switch-to-poetry
-    task switch-to-hatch
-    task switch-to-setuptools
+```
+task switch-to-poetry
+task switch-to-hatch
+task switch-to-setuptools
+```
 
 They set the symbolic link for `taskfiles/front-end.yaml` to the appropriate
 `taskfiles/poetry.yaml`, `taskfiles/hatch.yaml`, or `taskfiles/setuptools.yaml`.
 Note that `taskfiles/front-end.yaml` is imported by `Taskfile.yaml` as `fe`
 which stands for "front end":
 
-    includes:
-      fe: taskfiles/front-end.yaml
+```
+includes:
+  fe: taskfiles/front-end.yaml
+```
 
 Also, the switch tasks edit the `build-system` table in the `pyproject.toml`
 file to the appropriate back-end.
@@ -167,14 +186,18 @@ file to the appropriate back-end.
 
 Add the dependency using the poetry CLI.
 
-    poetry add --group dev some_tool
-    task build
+```
+poetry add --group dev some_tool
+task build
+```
 
 The build ought to fail as [project] and [tool.poetry] dependencies are now out
 of sync. But the output includes the PEP 508 dependency just added that you can
 copy and paste into the [project] table's appropriate dependency.
 
-    task build
+```
+task build
+```
 
 Should pass this time.
 
@@ -183,7 +206,9 @@ Should pass this time.
 Manually edit the `pyproject.toml` file and add the dependency to both [project]
 and [tool.poetry] dependency tables. Then running
 
-    task build
+```
+task build
+```
 
 Will show any version specifier mismatches...
 
@@ -224,8 +249,10 @@ one small issue with it, it does not distinguish project dependencies from
 dev/test/doc/... dependencies. So you have to manually add any new tools to the
 used list in your [pyproject.toml], like:
 
-    poetry run fawltydeps --detailed --ignore-unused radon pytest-cov pytest tox fawltydeps mkdocs
-        mkdocstrings-python mkdocs-literate-nav mkdocs-section-index ruff mkdocs-material
+```
+poetry run fawltydeps --detailed --ignore-unused radon pytest-cov pytest tox fawltydeps mkdocs
+    mkdocstrings-python mkdocs-literate-nav mkdocs-section-index ruff mkdocs-material
+```
 
 ### Documentation tools
 

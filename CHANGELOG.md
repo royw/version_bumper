@@ -1,0 +1,41 @@
+<!--
+SPDX-FileCopyrightText: 2024 Roy Wright
+
+SPDX-License-Identifier: MIT
+-->
+
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- PEP 440-correct `Version` ordering via `packaging.version.Version` with a
+  release-width tiebreaker; `Version` is now hashable, type-safe in
+  comparisons, and preserves release segments beyond patch.
+- Tests for PEP 440 ordering, hashing, extra release segments, config
+  save/load paths, missing tables/files, and clibones coverage (now at 98%).
+
+### Changed
+
+- `version` command outputs the normalized version string.
+- `get` warns on missing keys instead of printing `None`; `--all` is wired up.
+- Dependency pins widened and development tools upgraded (pytest 9.2,
+  ruff 0.17.5, mypy 2.4.1, sphinx 9.0.4, twine 7.0.0).
+- Taskfiles reorganized into namespaced taskfiles
+  (`docs`, `env`, `format`, `git`, `lint`, `metrics`, `release`, `test`,
+  `version`) with cross-platform Python helpers.
+
+### Fixed
+
+- `--save-config`/`--save-config-as` no longer crash on `Path` values.
+- `PyProject.save_version` writes the dotted key's leaf and cleans up temp
+  files on failure.
+- `InfoControl` version fallback uses `__version__`; development fallback
+  prefers `project.version`.
