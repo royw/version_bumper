@@ -163,10 +163,8 @@ test = [
   "tox<5.0.0,>=4.14.2",
 ]
 docs = [
-  "mkdocs-material<10.0.0,>=9.5.0",
-  "mkdocs<2.0.0,>=1.5.0",
-  "mkdocstrings-python<3.0.0,>=1.8.0",
-  "mkdocstrings<2.0.0,>=0.24.0"
+  "mkdocstrings-python<3.0.0,>=2.0.11",
+  "zensical>=0.1.1,<0.2.0",
 ]
 metrics = [
   "radon<7.0.0,>=6.0.1",
@@ -290,10 +288,6 @@ pip-compile-args = []
 
 [tool.hatch.envs.dev]
 scripts.test = "pytest {args}"
-
-[tool.hatch.envs.docs]
-scripts.build = "mkdocs build --clean --strict"
-scripts.serve = "mkdocs serve --dev-addr localhost:8000"
 
 #[tool.hatch.envs.sphinx]
 #features = ["sphinx"]
@@ -473,14 +467,14 @@ ignore-names = ["add_parent_parsers", "add_arguments", "validate_arguments"]
 [tool.fawltydeps]
 code = ["src"]  # Only search for imports under ./src
 deps = ["pyproject.toml"]  # Only look for declared dependencies here
-ignore_unused = ["radon", "pytest-cov", "pytest", "tox", "fawltydeps", "mkdocs", "mkdocstrings-python",
-  "mkdocs-literate-nav", "mkdocs-section-index", "ruff", "mkdocs-material", "mkdocs-gen-files",
+ignore_unused = ["radon", "pytest-cov", "pytest", "tox", "fawltydeps", "mkdocstrings-python",
+  "ruff",
   "flict", "furo", "liccheck", "mypy", "myst-parser", "pre-commit", "reuse", "setuptools", "sphinx",
   "sphinx-autodoc-typehints", "sphinx-copybutton", "sphinx_copybutton", "tomlkit", "validate-pyproject",
-  "blacken-docs", "pyupgrade", "shellcheck-py", "coverage", "mkdocstrings", "toml-cli", "build", "httpx",
+  "blacken-docs", "pyupgrade", "shellcheck-py", "coverage", "toml-cli", "build", "httpx",
   "pip-tools", "twine", "pytest-xdist",
   "check-pyproject",
-  "deadcode", "pylint", "complexipy", "pytest-timeout",
+  "deadcode", "pylint", "complexipy", "pytest-timeout", "zensical",
 ]
 output_format = "human_detailed"  # Detailed report by default
 
@@ -652,10 +646,8 @@ complexipy = "^9.0.0"
 # When a script is added or updated, run poetry install to make them available in the project’s virtualenv.
 
 [tool.poetry.group.docs.dependencies]
-mkdocs ="^1.5.0"
-mkdocs-material = "^9.5.0"
-mkdocstrings = ">=0.24.0,<2.0.0"
-mkdocstrings-python = ">=1.8.0,<3.0.0"
+mkdocstrings-python = "^2.0.11"
+zensical = "^0.1.1"
 
 [tool.poetry.group.sphinx]
 optional = true

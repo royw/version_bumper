@@ -225,7 +225,8 @@ tasks:
           'DEV-README.md'
         silent: true
       - cmd:
-          python taskfiles/helpers/task-lint-helper.py check-emojis 'mkdocs.yml'
+          python taskfiles/helpers/task-lint-helper.py check-emojis
+          'zensical.toml'
         silent: true
 
   fix:emoji:
@@ -251,5 +252,6 @@ tasks:
           'DEV-README.md'
         silent: true
       - cmd:
-          python taskfiles/helpers/task-lint-helper.py fix-emojis 'mkdocs.yml'
+          python taskfiles/helpers/task-lint-helper.py fix-emojis
+          'zensical.toml'
         silent: true

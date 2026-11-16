@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2024 Roy Wright
+#
+# SPDX-License-Identifier: MIT
+
+# Zensical documentation site configuration.
+# docs/index.md is a symbolic link to the project's README.md.
+# The api-autonav plugin generates the code reference pages and navigation,
+# using mkdocstrings for docstring extraction.
+
+[project]
+site_name = "Version Bumper"
+site_author = "Roy Wright"
+copyright = "2024 by Roy Wright"
+repo_name = "version_bumper"
+repo_url = "https://github.com/royw/version_bumper"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "About" = "index.md" },
+  { "Development Environment" = "DEV-README.md" },
+]
+
+[project.theme]
+language = "en"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.plugins.search]
+
+[project.plugins.api-autonav]
+modules = ["src/version_bumper"]
+nav_section_title = "Code Reference"
+
+[project.plugins.section-index]
+
+[project.plugins.mkdocstrings]
+default_handler = "python"
+enable_inventory = false
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+load_external_modules = false

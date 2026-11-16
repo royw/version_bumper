@@ -165,7 +165,7 @@ tasks:
       - git init .
       - git add docs LICENSES scripts src tests .gitignore
         .pre-commit-config.yaml .pymarkdown.json .python-version
-        .python-versions .shellcheckrc CHANGELOG.md DEV-README.md mkdocs.yml
+        .python-versions .shellcheckrc CHANGELOG.md DEV-README.md zensical.toml
         pyproject.toml README.md Taskfile.yml taskfiles/ tox.ini
       # Realizing the template can mess up formatting of the files
       - pre-commit run blacken-docs --all-files >/dev/null || true

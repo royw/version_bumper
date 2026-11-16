@@ -41,26 +41,28 @@ tasks:
     silent: true
 
   build:
-    desc: Build documentation with MkDocs
+    desc: Build documentation with Zensical
     summary: Generates static documentation site in site/ directory
     deps:
       - generate
     cmds:
-      - uv run mkdocs build --strict {{.CLI_ARGS}}
+      - cmd:
+          python taskfiles/helpers/task-docs-helper.py zensical-build
+          '{{.CLI_ARGS | default ""}}'
     silent: true
 
   serve:
     desc: Serve documentation locally for development (default docs task)
     summary: Starts local server with live reload at http://127.0.0.1:8000
     cmds:
-      - uv run mkdocs serve {{.CLI_ARGS}}
+      - uv run zensical serve {{.CLI_ARGS}}
     silent: true
 
   open:
     desc: Serve documentation and open in the browser
     summary: Starts local server and opens the site in the default browser
     cmds:
-      - uv run mkdocs serve --open
+      - uv run zensical serve --open
     silent: true
 
   clean:
