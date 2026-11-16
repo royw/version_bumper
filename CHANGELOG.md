@@ -20,6 +20,14 @@ and this project adheres to
 
 ### Fixed
 
+## [0.2.1] - 2026-11-15
+
+### Added
+
+### Changed
+
+### Fixed
+
 ## [0.2.0] - 2026-11-15
 
 ### Added
