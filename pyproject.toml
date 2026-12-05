@@ -93,7 +93,9 @@ classifiers = [
 
 # TOML type: table with keys and values of strings
 # A table of URLs where the key is the URL label and the value is the URL itself.
-urls = {"version_bumper" = "https://github.com/royw/version_bumper", "homepage" = "https://github.com/royw/version_bumper", "repository" = "https://github.com/royw/version_bumper", "documentation" = "https://royw.github.io/version_bumper/"}
+# Labels PyPI recognizes (https://packaging.python.org/en/latest/specifications/well-known-project-urls/)
+# are shown with an icon in its Project links.
+urls = { Homepage = "https://github.com/royw/version_bumper", Documentation = "https://royw.github.io/version_bumper/", Changelog = "https://github.com/royw/version_bumper/blob/main/CHANGELOG.md", Issues = "https://github.com/royw/version_bumper/issues" }
 
 # TOML type: array of string
 # Specifies which keys listed by this PEP were intentionally unspecified so another tool can/will provide
