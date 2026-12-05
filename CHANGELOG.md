@@ -18,8 +18,17 @@ and this project adheres to
 
 ### Changed
 
+### Fixed
+
+## [0.3.3] - 2026-12-05
+
+### Added
+
+### Changed
+
 - The PyPI project links are Homepage, Documentation, Changelog and Issues,
   replacing three links that all pointed to the GitHub repository.
+
 ### Fixed
 
 ## [0.3.2] - 2026-12-05
