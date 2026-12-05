@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 # Version Bumper
 
+[![CI](https://github.com/royw/version_bumper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/royw/version_bumper/actions/workflows/ci.yml)
 [![PyPI - Version](https://img.shields.io/pypi/v/version_bumper.svg)](https://pypi.org/project/version_bumper)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/version_bumper.svg)](https://pypi.org/project/version_bumper)
 
