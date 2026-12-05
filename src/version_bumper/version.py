@@ -43,6 +43,7 @@ class Version:
     PARSED_PARTS: Sequence[str] = ("epoch", "major", "minor", "patch", "pre", "post", "dev", "local")
     PRE_PARTS: Sequence[str] = ("a", "b", "c", "rc", "alpha", "beta", "pre", "preview")
     POST_PARTS: Sequence[str] = ("r", "rev", "post")
+    INT_PARTS: Sequence[str] = ("epoch", "major", "minor", "patch")
 
     # This version parsing regex is from:
     # https://packaging.python.org/en/latest/specifications/version-specifiers/#appendix-parsing-version-strings-with-regular-expressions
@@ -239,24 +240,38 @@ class Version:
         Normalize the value and assign it to the given part.
         Returns the normalized (parsed) part name for clear-right handling.
         """
-        if part in Version.PRE_PARTS:
-            self.pre = Version.__pre_normalize(f"{part}{value}")
-            return "pre"
-        if part in Version.POST_PARTS:
-            self.post = Version.__post_normalize(value)
-            return "post"
-        if part == "local":
-            self.local = Version.__local_normalize(value)
-            return "local"
-        if part == "dev":
-            self.dev = Version.__dev_normalize(value)
-            return "dev"
-        # all that's left are the integer parts: epoch, major, minor, and patch
+        parsed_part = Version.__part_to_parsed_part(part)
+        if parsed_part in Version.INT_PARTS:
+            setattr(self, parsed_part, Version.__parse_int_part(part=part, value=value))
+        else:
+            setattr(self, parsed_part, Version.__normalize_suffix(parsed_part=parsed_part, part=part, value=value))
+        return parsed_part
+
+    @staticmethod
+    def __parse_int_part(part: str, value: str) -> int:
+        """
+        Parse the value of an integer part (epoch, major, minor, patch).
+
+        raises: ValueError if the value is not a non-negative integer.
+        """
         if not value.strip().isdecimal():
             msg = f'The {part} part must be a non-negative integer, got "{value}"'
             raise ValueError(msg)
-        setattr(self, part, int(value))
-        return part
+        return int(value)
+
+    @staticmethod
+    def __normalize_suffix(parsed_part: str, part: str, value: str) -> str:
+        """
+        Normalize the value of a suffix part (pre, post, dev, local).
+        A pre part keeps its spelling (a, b, rc,...) as the prefix of the value.
+        """
+        normalizers = {
+            "pre": lambda: Version.__pre_normalize(f"{part}{value}"),
+            "post": lambda: Version.__post_normalize(value),
+            "dev": lambda: Version.__dev_normalize(value),
+            "local": lambda: Version.__local_normalize(value),
+        }
+        return normalizers[parsed_part]()
 
     # The following static methods are just basically functions scoped within the class
     # Having them as static methods allows private naming convention instead of protected.
@@ -473,12 +488,17 @@ class Version:
         # do not clear major
         if part == "major":
             return
-        if part in ("epoch", "minor", "patch"):
-            # do not clear if part is unused in the version
-            if isinstance(getattr(self, part), int):
-                setattr(self, part, 0)
-            # extra release segments sit to the right of patch
-            if part == "patch":
-                self.extra = (0,) * len(self.extra)
-            return
-        setattr(self, part, "")
+        if part in Version.INT_PARTS:
+            self.__clear_int_part(part)
+        else:
+            setattr(self, part, "")
+
+    def __clear_int_part(self, part: str) -> None:
+        """
+        Clear an integer part (epoch, minor, patch) to 0, but only when it is used in the version.
+        Clearing patch also zeroes the extra release segments, which sit to its right.
+        """
+        if isinstance(getattr(self, part), int):
+            setattr(self, part, 0)
+        if part == "patch":
+            self.extra = (0,) * len(self.extra)

@@ -28,26 +28,35 @@ def get_command(settings: argparse.Namespace) -> None:
     """
     Get the version (project.version, or tool.poetry.version, or both) from the pyproject.toml file.
     """
-    keys: list[str] = []
-    if settings.project:
-        keys.append("project.version")
-    if settings.poetry:
-        keys.append("tool.poetry.version")
-
-    version_list: list[Version | None] = PyProject.load_version(
-        pyproject_toml_path=settings.pyproject_toml_path, key_dot_notation_list=keys
-    )
-
-    versions: dict[str, str] = {}
-    for key, version in zip(keys, version_list, strict=True):
-        if version is None:
-            logger.warning(f'"{key}" not found in "{settings.pyproject_toml_path}"')
-        else:
-            versions[key] = str(version)
+    keys = __requested_keys(settings)
+    versions = __found_versions(pyproject_toml_path=settings.pyproject_toml_path, keys=keys)
     if not versions:
         errmsg = f'No version found in "{settings.pyproject_toml_path}" (looked for {", ".join(keys)})'
         raise ValueError(errmsg)
     __output(settings=settings, versions=versions)
+
+
+def __requested_keys(settings: argparse.Namespace) -> list[str]:
+    """
+    The version keys the get command was asked for (--project and/or --poetry).
+    """
+    wanted = {"project.version": settings.project, "tool.poetry.version": settings.poetry}
+    return [key for key, is_wanted in wanted.items() if is_wanted]
+
+
+def __found_versions(pyproject_toml_path: Path, keys: list[str]) -> dict[str, str]:
+    """
+    Load the given version keys, warning about each one that is missing.
+    Returns the found versions as {key: version string}.
+    """
+    version_list = PyProject.load_version(pyproject_toml_path=pyproject_toml_path, key_dot_notation_list=keys)
+    found: dict[str, str] = {}
+    for key, version in zip(keys, version_list, strict=True):
+        if version is None:
+            logger.warning(f'"{key}" not found in "{pyproject_toml_path}"')
+        else:
+            found[key] = str(version)
+    return found
 
 
 def bump_command(settings: argparse.Namespace) -> None:

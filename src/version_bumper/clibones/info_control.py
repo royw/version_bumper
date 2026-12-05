@@ -62,16 +62,25 @@ class InfoControl:
 
         :return: the version string or DEFAULT_VERSION
         """
-        if self.app_package:
-            try:
-                return metadata.version(self.app_package)
-            except (ImportError, importlib.metadata.PackageNotFoundError):
-                logger.warning(f"Could not get metadata for {self.app_package}")
-                try:
-                    return str(__import__(self.app_package).__version__)
-                except (ImportError, AttributeError, ValueError):
-                    logger.warning(f"Could not import {self.app_package}.__version__")
-        return InfoControl.DEFAULT_VERSION
+        if not self.app_package:
+            return InfoControl.DEFAULT_VERSION
+        try:
+            return metadata.version(self.app_package)
+        except (ImportError, importlib.metadata.PackageNotFoundError):
+            logger.warning(f"Could not get metadata for {self.app_package}")
+        return self._load_module_version()
+
+    def _load_module_version(self) -> str:
+        """
+        Fallback for _load_version: the application package's __version__ attribute.
+
+        :return: the version string or DEFAULT_VERSION
+        """
+        try:
+            return str(__import__(str(self.app_package)).__version__)
+        except (ImportError, AttributeError, ValueError):
+            logger.warning(f"Could not import {self.app_package}.__version__")
+            return InfoControl.DEFAULT_VERSION
 
     def _load_longhelp(self) -> str:
         errmsg: str = f"Long Help not available.  Please add docstring to {self.app_package}.__init__.py"

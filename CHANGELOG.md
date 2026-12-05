@@ -18,6 +18,9 @@ and this project adheres to
 
 ### Changed
 
+- Split `get_command`, `Version.set` and `Version` part clearing, and the
+  `--version` lookup into smaller helpers so every function in `src/` has a
+  cyclomatic and cognitive complexity of at most 5. No behavior change.
 - Removed the unused `sphinx` optional dependencies (furo, myst-parser,
   sphinx, sphinx-autodoc-typehints, sphinx-copybutton) and the matching
   Poetry group; documentation is built solely with Zensical.
