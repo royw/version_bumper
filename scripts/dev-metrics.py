@@ -350,24 +350,36 @@ def _top_imports(py_files: list[Path]) -> list[tuple[str, int]]:
     return import_counts[:5]
 
 
-def _test_search_paths(config: MetricsConfig) -> set[Path]:
-    """Return the existing test paths to search.
+def _find_test_files(config: MetricsConfig) -> list[Path]:
+    """Return the test files to measure.
 
-    Every tests path is searched as-is, but only when test types are configured.
+    Without test types, every tests path is searched recursively.  With test types, only
+    the selected test type directories are searched recursively, plus the test files directly
+    under each base tests path (the flat layout, which test counting treats as unit tests).
     """
     if not config.test_types:
-        return set()
-    return {tests_path for tests_path in config.tests_paths if tests_path.exists()}
+        return _rglob_dirs(config.tests_paths, config.test_pattern)
+    type_dirs = _filter_test_paths_by_types(config.tests_paths, config.test_types)
+    return _rglob_dirs(type_dirs, config.test_pattern) + _flat_test_files(config)
+
+
+def _rglob_dirs(dirs: list[Path], pattern: str) -> list[Path]:
+    """Recursively glob each distinct existing directory, in sorted order."""
+    existing = sorted({d for d in dirs if d.exists()})
+    return [f for d in existing for f in d.rglob(pattern)]
+
+
+def _flat_test_files(config: MetricsConfig) -> list[Path]:
+    """Test files directly under base tests paths (paths that are not themselves a test type dir)."""
+    bases = sorted({p for p in config.tests_paths if p.name not in config.test_types})
+    return [f for base in bases for f in base.glob(config.test_pattern)]
 
 
 def gather_test_metrics(config: MetricsConfig, sloc_map: dict[str, int] | None = None) -> TestMetrics:
     """Gather test code metrics."""
     metrics = TestMetrics()
 
-    # tests_path can be space-separated list of paths
-    search_paths = _test_search_paths(config)
-    # Use configured test pattern
-    tests_files = [f for search_path in sorted(search_paths) for f in search_path.rglob(config.test_pattern)]
+    tests_files = _find_test_files(config)
 
     metrics.total_test_files = len(tests_files)
 
@@ -466,9 +478,7 @@ def _count_test_functions_by_type(metrics: TestMetrics, config: MetricsConfig) -
         if _is_selected_test_type(test_type, config.test_types, filtered_test_type_names):
             _set_test_type_count(metrics, attr_name, base_test_path / test_type, config.test_pattern, func_pattern)
 
-    # Flat layout fallback: test files directly under the base directory
-    # are counted as unit tests.
-    metrics.unit_tests += _count_flat_layout_tests(base_test_path, config.test_pattern, func_pattern)
+    metrics.unit_tests += _count_requested_flat_layout_tests(config, base_test_path, func_pattern)
 
 
 def _is_selected_test_type(test_type: str, test_types: list[str], filtered_names: set[str]) -> bool:
@@ -483,6 +493,14 @@ def _set_test_type_count(
     if test_dir.exists():
         count = _count_test_functions_in_dir(test_dir, test_pattern, func_pattern)
         setattr(metrics, attr_name, count)
+
+
+def _count_requested_flat_layout_tests(config: MetricsConfig, base_test_path: Path, func_pattern: str) -> int:
+    """Flat layout fallback: test functions in files directly under the base directory count
+    as unit tests, but only when that directory is one of the requested tests paths."""
+    if base_test_path not in config.tests_paths:
+        return 0
+    return _count_flat_layout_tests(base_test_path, config.test_pattern, func_pattern)
 
 
 def _count_flat_layout_tests(base_test_path: Path, test_pattern: str, func_pattern: str) -> int:
@@ -563,18 +581,29 @@ def _filter_test_paths_by_types(test_paths: list[Path], test_types: list[str]) -
     """Build test paths by combining base paths with test type subdirectories.
 
     If test_types is empty, return all test_paths as-is.
-    Otherwise, for each base test path, append each test type subdirectory
-    that actually exists.
+    Otherwise, a test path that is itself a selected test type directory is kept as-is,
+    and for every other test path each existing test type subdirectory is used.
 
     Example:
         test_paths = [Path("tests")]
         test_types = ["unit", "functional"]
         Returns: [Path("tests/unit"), Path("tests/functional")]
+
+        test_paths = [Path("tests/unit")]
+        test_types = ["unit"]
+        Returns: [Path("tests/unit")]
     """
     if not test_types:
         return test_paths
 
-    return [full_path for base_path in test_paths for full_path in _existing_test_type_dirs(base_path, test_types)]
+    return [full_path for base_path in test_paths for full_path in _selected_test_type_dirs(base_path, test_types)]
+
+
+def _selected_test_type_dirs(base_path: Path, test_types: list[str]) -> list[Path]:
+    """The base path itself if it is a selected test type directory, otherwise its selected subdirectories."""
+    if base_path.name in test_types:
+        return [base_path] if _is_existing_dir(base_path) else []
+    return _existing_test_type_dirs(base_path, test_types)
 
 
 def _is_existing_dir(path: Path) -> bool:

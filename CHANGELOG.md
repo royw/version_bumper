@@ -38,6 +38,13 @@ and this project adheres to
 
 ### Fixed
 
+- `scripts/dev-metrics.py` test-type filtering: the test file and test SLOC
+  counts searched the whole tests directory instead of the selected test type
+  subdirectories (so non-type directories such as `tests/helpers/` were
+  counted), and a tests path that is itself a test type directory (for example
+  `--tests tests/unit --test-type unit`) was dropped, so its tests were not
+  counted, files directly under `tests/` were counted as its unit tests, and
+  coverage ran the whole test suite.
 - Writing `pyproject.toml` no longer changes its permissions to `0600`, and a
   symlinked `pyproject.toml` now has its target updated instead of the link
   being replaced by a regular file.
