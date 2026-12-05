@@ -169,18 +169,27 @@ Let's set the epoch back to 0:
 version: 1.5.0
 ```
 
-And now make it a release candidate:
+A bump must give a higher version, so bumping a pre-release part of a final
+release is refused (1.5.0 → 1.5.0rc1 would go backwards):
 
 ```console
-➤ version_bumper bump rc --json
-{"version": "1.5.0rc1"}
+➤ version_bumper bump rc
+1.5.0 -> 1.5.0rc1 would lower the version. Also bump a release part, ex: "bump minor rc" -> 1.6.0rc1, or set the version exactly with: "version 1.5.0rc1"
+```
+
+Several parts can be bumped at once, in order. To start the next release
+candidate:
+
+```console
+➤ version_bumper bump minor rc --json
+{"version": "1.6.0rc1"}
 ```
 
 Finally let's make it the release version:
 
 ```console
 ➤ version_bumper release --json
-{"version": "1.5.0"}
+{"version": "1.6.0"}
 ```
 
 Please see the unit tests in tests/ directory for more examples.

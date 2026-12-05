@@ -97,9 +97,18 @@ class Settings(ApplicationSettings):
         subparsers = parser.add_subparsers(dest="command")
 
         bump_parser = subparsers.add_parser(
-            "bump", description="Bump the given part of the current version in the pyproject.toml file."
+            "bump", description="Bump the given parts of the current version in the pyproject.toml file."
         )
-        bump_parser.add_argument("part", choices=Version.PARTS, help="Bump this part of the current version")
+        bump_parser.add_argument(
+            "parts",
+            nargs="+",
+            choices=Version.PARTS,
+            metavar="PART",
+            help=(
+                f"Bump these parts of the current version, in order ({', '.join(Version.PARTS)}). "
+                "The result must be higher than the current version, ex: 1.0b2 bump minor a -> 1.1a1"
+            ),
+        )
         bump_parser.add_argument(
             "--json", action="store_true", help='Output as JSON, ex: {"version": "1.2.3rc1.dev3"}'
         )

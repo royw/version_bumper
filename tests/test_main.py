@@ -380,3 +380,16 @@ def test_explicit_default_config_file(tmp_path: Path) -> None:
     with app_settings as settings:
         assert settings.config_file == config_filepath
         assert settings.name == "from-args"
+
+
+def test_bump_several_parts(run: Run) -> None:
+    """bump accepts several parts, applied in order."""
+    assert run("bump", "minor", "a") == (0, "version: 0.2.0a1\n")
+
+
+def test_bump_that_lowers_the_version_fails(run: Run, pyproject: Path) -> None:
+    """the CLI reports a lowering bump as an error and leaves the file unchanged."""
+    assert run("version", "1.0") == (0, "version: 1.0\n")
+    before = pyproject.read_text()
+    assert run("bump", "rc")[0] == 1
+    assert pyproject.read_text() == before

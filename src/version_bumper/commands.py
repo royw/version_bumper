@@ -62,12 +62,50 @@ def __found_versions(pyproject_toml_path: Path, keys: list[str]) -> dict[str, st
 def bump_command(settings: argparse.Namespace) -> None:
     """
     A version consists of several parts: epoch, major, minor, patch, release, a, b, rc, post, dev, and local.
-    This method allows incrementing any of the individual parts.
+    This method increments the given parts, in order (ex: ["minor", "a"]: 1.0b2 -> 1.1 -> 1.1a1).
+
+    raises: ValueError if the result would lower the public version (ex: bumping "a" on 1.0b2 gives
+    1.0a1), as that is almost always a mistake.  The local label (+...) is build metadata that is not
+    part of release ordering, so a bump that only changes it is allowed.  The version command can set
+    any version.
     """
-    version: Version = __load_version_or_raise(settings=settings)
-    version.bump(part=settings.part)
+    original: Version = __load_version_or_raise(settings=settings)
+    version = __bumped(original, settings.parts)
+    if __public(version) < __public(original):
+        raise ValueError(__lowered_message(original=original, bumped=version, parts=settings.parts))
     __save_version(pyproject_toml_path=settings.pyproject_toml_path, version=version)
     __output(settings=settings, versions={"version": str(version)})
+
+
+def __bumped(version: Version, parts: list[str]) -> Version:
+    """
+    A copy of the version with each part bumped in turn.
+    """
+    bumped = Version(str(version))
+    for part in parts:
+        bumped.bump(part=part)
+    return bumped
+
+
+def __public(version: Version) -> Version:
+    """
+    A copy of the version without its local label.
+    """
+    public = Version(str(version))
+    public.local = ""
+    return public
+
+
+def __lowered_message(original: Version, bumped: Version, parts: list[str]) -> str:
+    """
+    Explain why the bump was refused and how to get a higher (or an exact) version.
+    """
+    suggested = __bumped(original, ["minor", *parts])
+    return (
+        f"{original} -> {bumped} would lower the version. "
+        f'Also bump a release part, ex: "bump minor {" ".join(parts)}" -> {suggested}, '
+        f'or set the version exactly with: "version {bumped}"'
+    )
 
 
 def release_command(settings: argparse.Namespace) -> None:

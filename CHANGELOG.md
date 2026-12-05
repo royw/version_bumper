@@ -16,11 +16,18 @@ and this project adheres to
 
 ### Added
 
+- `bump` accepts several parts, applied in order: `bump minor a` takes
+  1.0b2 to 1.1a1, and `bump patch dev` takes 1.0 to 1.0.1.dev1.
 - `py.typed` marker (PEP 561) and the `Typing :: Typed` classifier, so type
   checkers use version_bumper's type hints instead of treating it as untyped.
 
 ### Changed
 
+- **Breaking:** `bump` refuses a bump that would lower the version, such as
+  `bump a` on 1.0b2 (→ 1.0a1) or `bump rc` on 1.0 (→ 1.0rc1), and leaves
+  the file unchanged. The error suggests a release part to bump as well, or
+  `version X` to set a version exactly. A bump that changes only the local
+  label (`+...`) is still allowed.
 - Python 3.13 and 3.14 are tested (`.python-versions`, tox) and listed in
   the classifiers.
 - `task check` runs the tests with coverage and fails below 100% line and
