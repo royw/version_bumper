@@ -18,7 +18,16 @@ and this project adheres to
 
 ### Changed
 
+- Removed the unused `sphinx` optional dependencies (furo, myst-parser,
+  sphinx, sphinx-autodoc-typehints, sphinx-copybutton) and the matching
+  Poetry group; documentation is built solely with Zensical.
+
 ### Fixed
+
+- Security: raised the `setuptools` dev dependency to `>=83.0.0,<85.0.0`
+  (GHSA-xmj3-9gf7-h52w, CVE-2026-59890) and dropped `soupsieve`
+  (CVE-2026-126190, CVE-2026-126191, CVE-2026-126193), which was only
+  pulled in by the Sphinx `furo` theme.
 
 ## [0.2.1] - 2026-11-15
 
