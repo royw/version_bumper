@@ -583,3 +583,17 @@ def test_save_config_roundtrip(capsys: CaptureFixture[Any]) -> None:
         assert main(["--config", str(config_filepath), "get", "--project", "--text"]) == 0
         captured = capsys.readouterr()
         assert f"{STARTING_VERSION_STR}\n" in captured.out
+
+
+def test_get_no_version_exits_nonzero(tmp_path: Path) -> None:
+    """A pyproject.toml without any version makes `get` exit 1 so scripts notice."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nname = "x"\n')
+    assert main(["get", "--text", "--project", "--pyproject", str(path)]) == 1
+
+
+def test_malformed_pyproject_exits_cleanly(tmp_path: Path) -> None:
+    """A non-string version is reported as an error, not a traceback."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text("[project]\nversion = 1\n")
+    assert main(["bump", "patch", "--pyproject", str(path)]) == 1

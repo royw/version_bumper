@@ -84,6 +84,10 @@ def test_equal() -> None:
 def test_bump() -> None:
     assert Version("1").bump(part="local") == Version("1+1")
     assert Version("1.2.3+40").bump(part="local") == Version("1.2.3+41")
+    assert str(Version("1.2.3+foo19").bump(part="local")) == "1.2.3+foo20"
+    assert str(Version("1.2.3+foo0109").bump(part="local")) == "1.2.3+foo0110"
+    assert str(Version("1.2.3+foo99").bump(part="local")) == "1.2.3+foo100"
+    assert str(Version("1.2.3+ubuntu.9").bump(part="local")) == "1.2.3+ubuntu.10"
     assert Version("1").bump(part="epoch") == Version("1!1")
     assert Version("1!1").bump(part="epoch") == Version("2!1")
     assert Version("1").bump(part="major") == Version("2")

@@ -438,12 +438,17 @@ class Version:
     @staticmethod
     def __bump_local(part: str, value: str) -> str:
         """
-        Increment trailing integer of the local part.
-        If the local part does not have a trailing integer, set it to "1".
+        Increment trailing integer of the local part, keeping any zero padding
+        (ex: "foo19" -> "foo20", "foo0109" -> "foo0110").
+        If the local part does not have a trailing integer, append "1".
         """
         if part == "local":
-            match = re.match(r"(.*)(\d+)$", value)
-            value = f"{value}1" if match is None else f"{match.group(1)}{int(match.group(2)) + 1}"
+            match = re.match(r"(.*?)(\d+)$", value)
+            if match is None:
+                value = f"{value}1"
+            else:
+                digits = match.group(2)
+                value = f"{match.group(1)}{int(digits) + 1:0{len(digits)}d}"
         return value
 
     def __clear_parts(self, parts: Sequence[str]) -> None:

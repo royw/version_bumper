@@ -29,6 +29,15 @@ and this project adheres to
 
 ### Fixed
 
+- Writing `pyproject.toml` no longer changes its permissions to `0600`, and a
+  symlinked `pyproject.toml` now has its target updated instead of the link
+  being replaced by a regular file.
+- `bump local` increments multi-digit trailing numbers correctly and keeps zero
+  padding (`foo19` → `foo20`, not `foo110`).
+- `get` exits with an error when none of the requested versions exist, instead
+  of printing nothing and exiting 0.
+- A malformed `pyproject.toml` (for example a non-table `project` or a
+  non-string `version`) is reported as an error instead of a traceback.
 - Security: raised the `setuptools` dev dependency to `>=83.0.0,<85.0.0`
   (GHSA-xmj3-9gf7-h52w, CVE-2026-59890) and dropped `soupsieve`
   (CVE-2026-126190, CVE-2026-126191, CVE-2026-126193), which was only

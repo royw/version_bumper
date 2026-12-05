@@ -115,3 +115,19 @@ def test_set_version_part_no_versions() -> None:
         settings.part = "minor"
         with pytest.raises(ValueError, match=r"Unable to extract neither project\.version nor tool\.poetry\.version"):
             set_command(settings)
+
+
+def test_get_version_none_found(tmp_path: Path) -> None:
+    """get must fail (not print nothing and succeed) when no requested version exists."""
+    filepath = tmp_path / "test_pyproject.toml"
+    filepath.write_text('[project]\nname = "x"\n')
+    settings = argparse.Namespace()
+    settings.pyproject_toml_path = filepath
+    settings.project = True
+    settings.poetry = True
+    settings.json = False
+    settings.text = True
+    with pytest.raises(
+        ValueError, match=r"No version found in .* \(looked for project\.version, tool\.poetry\.version\)"
+    ):
+        get_command(settings)

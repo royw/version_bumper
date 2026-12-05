@@ -44,6 +44,9 @@ def get_command(settings: argparse.Namespace) -> None:
             logger.warning(f'"{key}" not found in "{settings.pyproject_toml_path}"')
         else:
             versions[key] = str(version)
+    if not versions:
+        errmsg = f'No version found in "{settings.pyproject_toml_path}" (looked for {", ".join(keys)})'
+        raise ValueError(errmsg)
     __output(settings=settings, versions=versions)
 
 

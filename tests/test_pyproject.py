@@ -104,3 +104,53 @@ def test_save_version_custom_leaf_key() -> None:
             pyproject_toml_path=pyproject_toml_path, key_dot_notation_list=["tool.custom.other"]
         )
         assert versions[0] == Version("2.0.0")
+
+
+def test_save_keeps_file_permissions(tmp_path: Path) -> None:
+    """Saving must not change the file's mode (the temp file is created 0600)."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nversion = "1.2.3"\n')
+    path.chmod(0o644)
+    PyProject.save_version(pyproject_toml_path=path, key_dot_notation_list=["project.version"], version=Version("2.0"))
+    assert path.stat().st_mode & 0o777 == 0o644
+    assert PyProject.load_version(pyproject_toml_path=path, key_dot_notation_list=["project.version"]) == [
+        Version("2.0")
+    ]
+
+
+def test_save_through_symlink_updates_target(tmp_path: Path) -> None:
+    """Saving via a symlink must update the target and leave the link in place."""
+    target = tmp_path / "real.toml"
+    target.write_text('[project]\nversion = "1.0"\n')
+    link = tmp_path / "pyproject.toml"
+    link.symlink_to(target)
+    PyProject.save_version(pyproject_toml_path=link, key_dot_notation_list=["project.version"], version=Version("1.1"))
+    assert link.is_symlink()
+    assert 'version = "1.1"' in target.read_text()
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ('project = "oops"\n', None),
+        ("[project]\nversion = 1\n", r'"project\.version" .* must be a string, not Integer'),
+    ],
+)
+def test_load_wrong_types(tmp_path: Path, content: str, message: str | None) -> None:
+    """A non-table parent is treated as missing; a non-string version is a clean ValueError."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text(content)
+    if message is None:
+        assert PyProject.load_version(pyproject_toml_path=path, key_dot_notation_list=["project.version"]) == [None]
+    else:
+        with pytest.raises(ValueError, match=message):
+            PyProject.load_version(pyproject_toml_path=path, key_dot_notation_list=["project.version"])
+
+
+def test_save_into_non_table_raises(tmp_path: Path) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text('project = "oops"\n')
+    with pytest.raises(ValueError, match=r'Unable to save "project\.version": table not found'):
+        PyProject.save_version(
+            pyproject_toml_path=path, key_dot_notation_list=["project.version"], version=Version("1")
+        )

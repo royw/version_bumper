@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import shutil
 import tempfile
+from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 from typing import Any
 
@@ -20,12 +22,13 @@ class PyProject:
     @staticmethod
     def __lookup_key(doc: TOMLDocument, key_dot_notation: str) -> Any:
         """
-        Traverse the document for the dotted key, returning None if any segment is missing.
+        Traverse the document for the dotted key, returning None if any segment is missing
+        or is not a table.
         """
         field: Any = doc
         for key in key_dot_notation.split("."):
-            if field is None:
-                break
+            if not isinstance(field, Mapping):
+                return None
             field = field.get(key)
         return field
 
@@ -40,10 +43,23 @@ class PyProject:
         except FileNotFoundError as ex:
             errmsg = f'Unable to open "{pyproject_toml_path}" for loading - File not found.'
             raise FileNotFoundError(errmsg) from ex
-        return [
-            Version(field) if (field := cls.__lookup_key(doc, key_dot_notation)) is not None else None
-            for key_dot_notation in key_dot_notation_list
-        ]
+        return [cls.__to_version(doc, pyproject_toml_path, key) for key in key_dot_notation_list]
+
+    @classmethod
+    def __to_version(cls, doc: TOMLDocument, pyproject_toml_path: Path, key_dot_notation: str) -> Version | None:
+        """
+        Look up the dotted key and parse it as a Version.  Returns None if the key is missing.
+
+        raises: ValueError if the value is not a string.
+        """
+        field = cls.__lookup_key(doc, key_dot_notation)
+        if field is None:
+            return None
+        if not isinstance(field, str):
+            errmsg = f'"{key_dot_notation}" in "{pyproject_toml_path}" must be a string, not {type(field).__name__}'
+            # bad file content, reported like tomlkit's own parse errors (ValueError)
+            raise ValueError(errmsg)  # noqa: TRY004
+        return Version(field)
 
     @staticmethod
     def __set_key_version(
@@ -57,22 +73,26 @@ class PyProject:
         *parents, leaf = key_dot_notation.split(".")
         field: Any = doc
         for key in parents:
-            field = field.get(key) if field is not None and hasattr(field, "get") else None
-        if field is None:
+            field = field.get(key) if isinstance(field, Mapping) else None
+        if not isinstance(field, MutableMapping):
             errmsg = f'Unable to save "{key_dot_notation}": table not found in "{pyproject_toml_path}"'
-            raise ValueError(errmsg)
+            raise ValueError(errmsg)  # noqa: TRY004
         field.update({leaf: str(version)})
 
     @staticmethod
     def __write_atomic(path: Path, content: str) -> None:
         """
         Write to a temporary file, then atomically "switch" it with the original using rename.
+        The original file's permissions are kept, and symbolic links are followed so the link's
+        target is updated instead of the link being replaced by a regular file.
         """
+        path = path.resolve()
         temp_name: Path | None = None
         try:
-            with tempfile.NamedTemporaryFile("wt", dir=path.parent, delete=False) as tf:
+            with tempfile.NamedTemporaryFile("wt", encoding="utf-8", dir=path.parent, delete=False) as tf:
                 temp_name = Path(tf.name)
                 tf.write(content)
+            shutil.copymode(path, temp_name)
             temp_name.replace(path)
             temp_name = None
         finally:
