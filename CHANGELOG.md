@@ -18,6 +18,11 @@ and this project adheres to
 
 ### Changed
 
+- Tests restructured: CLI, version, command, and config-file tests are
+  parametrized (each case reports separately), use pytest's `tmp_path`
+  instead of writing under `tests/tmp/`, and the command tests remove the
+  loguru handler they add. Weak assertions (partial JSON key matching,
+  length-only checks, missing assertions) now check exact results.
 - Split `get_command`, `Version.set` and `Version` part clearing, and the
   `--version` lookup into smaller helpers so every function in `src/` has a
   cyclomatic and cognitive complexity of at most 5. No behavior change.

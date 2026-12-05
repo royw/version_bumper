@@ -2,227 +2,306 @@
 #
 # SPDX-License-Identifier: MIT
 
+"""Tests of Version parsing, normalization, ordering, and part arithmetic."""
+
 from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 from packaging.version import Version as PackagingVersion
 
 from version_bumper.version import Version
 
+# (group, input, expected normal form)
+NORMALIZATIONS: list[tuple[str, str, str]] = [
+    ("version_roundtrip", "1", "1"),
+    ("version_roundtrip", "0.1", "0.1"),
+    ("version_roundtrip", "0.1.0", "0.1.0"),
+    ("version_roundtrip", "2!0.1.0", "2!0.1.0"),
+    ("version_roundtrip", "0.1.0a1", "0.1.0a1"),
+    ("version_roundtrip", "0.1.0b1", "0.1.0b1"),
+    ("version_roundtrip", "0.1.0rc1", "0.1.0rc1"),
+    ("version_roundtrip", "0.1.0.post2", "0.1.0.post2"),
+    ("version_roundtrip", "0.1.0a3.post2", "0.1.0a3.post2"),
+    ("version_roundtrip", "0.1.0b13.post2", "0.1.0b13.post2"),
+    ("version_roundtrip", "0.1.0rc123.post2", "0.1.0rc123.post2"),
+    ("version_roundtrip", "0.1.0.dev3", "0.1.0.dev3"),
+    ("version_roundtrip", "0.1.0.dev3+41", "0.1.0.dev3+41"),
+    ("version_roundtrip", "1!0.1.0rc123.post2.dev4+41ax", "1!0.1.0rc123.post2.dev4+41ax"),
+    ("normalizations", "1.2.3", "1.2.3"),
+    ("normalizations", "1.2.3.a", "1.2.3a0"),
+    ("normalizations", "1.2.3.a1", "1.2.3a1"),
+    ("normalizations", "1.2.3.a01", "1.2.3a1"),
+    ("normalizations", "1.2.3alpha1", "1.2.3a1"),
+    ("normalizations", "1.2.3beta1", "1.2.3b1"),
+    ("normalizations", "1.2.3c1", "1.2.3rc1"),
+    ("normalizations", "1.2.3pre1", "1.2.3rc1"),
+    ("normalizations", "1.2.3preview1", "1.2.3rc1"),
+    ("normalizations", "1.2.3preview", "1.2.3rc0"),
+    ("normalizations", "1.2.3.A", "1.2.3a0"),
+    ("normalizations", "1.2.3.A1", "1.2.3a1"),
+    ("normalizations", "1.2.3.A01", "1.2.3a1"),
+    ("normalizations", "1.2.3Alpha1", "1.2.3a1"),
+    ("normalizations", "1.2.3BETA1", "1.2.3b1"),
+    ("normalizations", "1.2.3C1", "1.2.3rc1"),
+    ("normalizations", "1.2.3PRE1", "1.2.3rc1"),
+    ("normalizations", "1.2.3Preview1", "1.2.3rc1"),
+    ("normalizations", "1.2.3PREVIEW", "1.2.3rc0"),
+    ("prerelease_separators", "1.1a", "1.1a0"),
+    ("prerelease_separators", "1.1.a", "1.1a0"),
+    ("prerelease_separators", "1.1-a", "1.1a0"),
+    ("prerelease_separators", "1.1_a", "1.1a0"),
+    ("prerelease_separators", "1.1a.2", "1.1a2"),
+    ("prerelease_separators", "1.1a-2", "1.1a2"),
+    ("prerelease_separators", "1.1a_2", "1.1a2"),
+    ("postrelease_separators", "1.2.3.post1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3.post.1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3.post-1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3.post_1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3-post1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3-post.1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3-post-1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3-post_1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3_post1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3_post.1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3_post-1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3_post_1", "1.2.3.post1"),
+    ("postrelease_separators", "1.2.3.post", "1.2.3.post0"),
+    ("postrelease_separators", "1.2.3-post", "1.2.3.post0"),
+    ("postrelease_separators", "1.2.3_post", "1.2.3.post0"),
+    ("postrelease_separators", "1.2.3-1", "1.2.3.post1"),
+    ("dev_separators", "1.2.3.dev1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3-dev1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3_dev1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3dev1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3.dev.1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3-dev-1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3_dev_1", "1.2.3.dev1"),
+    ("dev_separators", "1.2.3dev", "1.2.3.dev0"),
+    ("whitespaces", " 1.2.3", "1.2.3"),
+    ("whitespaces", "\t1.2.3.a", "1.2.3a0"),
+    ("whitespaces", "\n1.2.3.a1", "1.2.3a1"),
+    ("whitespaces", "\r1.2.3.a01", "1.2.3a1"),
+    ("whitespaces", "\x0c1.2.3alpha1", "1.2.3a1"),
+    ("whitespaces", "\x0b1.2.3beta1", "1.2.3b1"),
+    ("whitespaces", "1.2.3c1 ", "1.2.3rc1"),
+    ("whitespaces", "1.2.3pre1\t", "1.2.3rc1"),
+    ("whitespaces", "1.2.3preview1\n", "1.2.3rc1"),
+    ("whitespaces", "1.2.3preview\r", "1.2.3rc0"),
+    ("whitespaces", "1.2.3preview1\x0c", "1.2.3rc1"),
+    ("whitespaces", "1.2.3preview1\x0b", "1.2.3rc1"),
+    ("whitespaces", " \t\n\r\x0c\x0b1.2.3preview1 \t\n\r\x0c\x0b", "1.2.3rc1"),
+    ("v_prefix", "v1.2.3.dev1", "1.2.3.dev1"),
+    ("v_prefix", "V1.1", "1.1"),
+    ("local", "v1.2.3+foo", "1.2.3+foo"),
+    ("local", "v1.2.3+foo0100", "1.2.3+foo0100"),
+    ("local", "v1.2.3+ubuntu.1", "1.2.3+ubuntu.1"),
+    ("local", "v1.2.3+ubuntu-1", "1.2.3+ubuntu.1"),
+    ("local", "v1.2.3+ubuntu_1", "1.2.3+ubuntu.1"),
+    ("major_minor_post", "0.9", "0.9"),
+    ("major_minor_post", "1.0.dev1", "1.0.dev1"),
+    ("major_minor_post", "1.0.dev2", "1.0.dev2"),
+    ("major_minor_post", "1.0.dev3", "1.0.dev3"),
+    ("major_minor_post", "1.0.dev4", "1.0.dev4"),
+    ("major_minor_post", "1.0c1", "1.0rc1"),
+    ("major_minor_post", "1.0c2", "1.0rc2"),
+    ("major_minor_post", "1.0", "1.0"),
+    ("major_minor_post", "1.0.post1", "1.0.post1"),
+    ("major_minor_post", "1.1.dev1", "1.1.dev1"),
+    ("date_versions", "2012.1", "2012.1"),
+    ("date_versions", "2012.2", "2012.2"),
+    ("date_versions", "2012.3", "2012.3"),
+    ("date_versions", "2012.15", "2012.15"),
+    ("date_versions", "2013.1", "2013.1"),
+    ("date_versions", "2013.2", "2013.2"),
+    ("possible_combinations", "1.dev0", "1.dev0"),
+    ("possible_combinations", "1.0.dev456", "1.0.dev456"),
+    ("possible_combinations", "1.0a1", "1.0a1"),
+    ("possible_combinations", "1.0a2.dev456", "1.0a2.dev456"),
+    ("possible_combinations", "1.0a12.dev456", "1.0a12.dev456"),
+    ("possible_combinations", "1.0a12", "1.0a12"),
+    ("possible_combinations", "1.0b1.dev456", "1.0b1.dev456"),
+    ("possible_combinations", "1.0b2", "1.0b2"),
+    ("possible_combinations", "1.0b2.post345.dev456", "1.0b2.post345.dev456"),
+    ("possible_combinations", "1.0b2.post345", "1.0b2.post345"),
+    ("possible_combinations", "1.0rc1.dev456", "1.0rc1.dev456"),
+    ("possible_combinations", "1.0rc1", "1.0rc1"),
+    ("possible_combinations", "1.0", "1.0"),
+    ("possible_combinations", "1.0+abc.5", "1.0+abc.5"),
+    ("possible_combinations", "1.0+abc.7", "1.0+abc.7"),
+    ("possible_combinations", "1.0+5", "1.0+5"),
+    ("possible_combinations", "1.0.post456.dev34", "1.0.post456.dev34"),
+    ("possible_combinations", "1.0.post456", "1.0.post456"),
+    ("possible_combinations", "1.0.15", "1.0.15"),
+    ("possible_combinations", "1.1.dev1", "1.1.dev1"),
+    ("major_minor", "1.1.0", "1.1.0"),
+    ("major_minor", "1.1a1", "1.1a1"),
+]
 
-def test_version_roundtrip() -> None:
-    """string to Version to string"""
-    assert str(Version("1")) == "1", "release N"
-    assert str(Version("0.1")) == "0.1", "release N.N"
-    assert str(Version("0.1.0")) == "0.1.0", "release N.N.N"
-    assert str(Version("2!0.1.0")) == "2!0.1.0", "epoch N!N.N.N"
-    assert str(Version("0.1.0a1")) == "0.1.0a1", "pre N.N.NaN"
-    assert str(Version("0.1.0b1")) == "0.1.0b1", "pre N.N.NaN"
-    assert str(Version("0.1.0rc1")) == "0.1.0rc1", "pre N.N.NaN"
-    assert str(Version("0.1.0.post2")) == "0.1.0.post2", "post N.N.N.postN"
-    assert str(Version("0.1.0a3.post2")) == "0.1.0a3.post2", "pre post N.N.N{a|b|rc}N.postN"
-    assert str(Version("0.1.0b13.post2")) == "0.1.0b13.post2", "pre post N.N.N{a|b|rc}N.postN"
-    assert str(Version("0.1.0rc123.post2")) == "0.1.0rc123.post2", "pre post N.N.N{a|b|rc}N.postN"
-    assert str(Version("0.1.0.dev3")) == "0.1.0.dev3", "dev N.N.N.devN"
-    assert str(Version("0.1.0.dev3+41")) == "0.1.0.dev3+41", "dev local N.N.N.devN+N"
-    assert str(Version("1!0.1.0rc123.post2.dev4+41ax")) == "1!0.1.0rc123.post2.dev4+41ax", (
-        "epoch release pre post dev local N!N.N.N{a|b|rc}N.postN.devN+local"
-    )
+
+@pytest.mark.parametrize(
+    ("version_str", "expected"),
+    [pytest.param(s, e, id=f"{group}-{i}") for i, (group, s, e) in enumerate(NORMALIZATIONS)],
+)
+def test_normalization(version_str: str, expected: str) -> None:
+    assert str(Version(version_str)) == expected
 
 
-def test_less_than() -> None:
-    assert Version("1") < Version("2")
-    assert Version("0.1") < Version("0.1.1")
-    assert Version("0.1.1") < Version("0.1.11")
-    assert Version("0.1.0") < Version("1!0.1.0")
-    assert Version("2!0.1.0") < Version("2!0.1.1")
-    assert Version("2!0.1.0") < Version("3!0.1.0")
-    assert Version("0.1.0a1") < Version("0.1.0a2")
-    assert Version("0.1.0a1") < Version("0.1.0b1")
-    assert Version("0.1.0rc1") < Version("0.1.1rc1")
-    assert Version("0.1.0.post2") < Version("0.1.0.post3")
-    assert Version("0.1.0a3.post2") < Version("0.1.0a4.post2")
-    assert Version("0.1.0b13.post2") < Version("0.1.0b13.post4")
-    assert Version("0.1.0rc123.post2") < Version("0.1.1rc123.post2")
-    assert Version("0.1.0rc123.post2") < Version("0.2.0rc123.post2")
-    assert Version("0.1.0rc123.post2") < Version("1.1.0rc123.post2")
-    assert Version("0.1.0.dev3") < Version("0.1.1.dev3")
-    assert Version("0.1.0.dev3") < Version("0.1.0.dev4")
-    assert Version("0.1.0.dev3+40") < Version("0.1.0.dev3+41")
-    assert Version("1!0.1.0rc123.post2.dev4+41ax") < Version("1!0.1.0rc123.post2.dev4+41bx")
+# (smaller, larger)
+ORDERED_PAIRS: list[tuple[str, str]] = [
+    ("1", "2"),
+    ("0.1", "0.1.1"),
+    ("0.1.1", "0.1.11"),
+    ("0.1.0", "1!0.1.0"),
+    ("2!0.1.0", "2!0.1.1"),
+    ("2!0.1.0", "3!0.1.0"),
+    ("0.1.0a1", "0.1.0a2"),
+    ("0.1.0a1", "0.1.0b1"),
+    ("0.1.0rc1", "0.1.1rc1"),
+    ("0.1.0.post2", "0.1.0.post3"),
+    ("0.1.0a3.post2", "0.1.0a4.post2"),
+    ("0.1.0b13.post2", "0.1.0b13.post4"),
+    ("0.1.0rc123.post2", "0.1.1rc123.post2"),
+    ("0.1.0rc123.post2", "0.2.0rc123.post2"),
+    ("0.1.0rc123.post2", "1.1.0rc123.post2"),
+    ("0.1.0.dev3", "0.1.1.dev3"),
+    ("0.1.0.dev3", "0.1.0.dev4"),
+    ("0.1.0.dev3+40", "0.1.0.dev3+41"),
+    ("1!0.1.0rc123.post2.dev4+41ax", "1!0.1.0rc123.post2.dev4+41bx"),
+    ("1.0a1", "1.0"),
+    ("1.0a2", "1.0a10"),
+    ("1.0a1.dev1", "1.0a1"),
+    ("1.0.dev1", "1.0"),
+    ("1.0.dev1", "1.0a1"),
+    ("1.0.dev1", "1.0.post1"),
+    ("1.0+2", "1.0+10"),
+    ("1.0rc1", "1.0.post1"),
+]
 
 
-def test_pep440_ordering() -> None:
-    """ordering must conform to the PEP 440 specification"""
-    assert Version("1.0a1") < Version("1.0")
-    assert not Version("1.0") < Version("1.0a1")
-    assert Version("1.0a2") < Version("1.0a10")
-    assert Version("1.0a1.dev1") < Version("1.0a1")
-    assert Version("1.0.dev1") < Version("1.0")
-    assert Version("1.0.dev1") < Version("1.0a1")
-    assert Version("1.0.dev1") < Version("1.0.post1")
-    assert not Version("1.0.post1") < Version("1.0.dev1")
-    assert Version("1.0+2") < Version("1.0+10")
-    assert Version("1.0rc1") < Version("1.0.post1")
+@pytest.mark.parametrize(("smaller", "larger"), ORDERED_PAIRS)
+def test_ordering(smaller: str, larger: str) -> None:
+    """Ordering is strict in both directions and conforms to PEP 440."""
+    assert Version(smaller) < Version(larger)
+    assert not Version(larger) < Version(smaller)
+    assert Version(smaller) != Version(larger)
 
 
-def test_equal() -> None:
+@pytest.mark.parametrize(
+    "version_str",
+    [
+        "1",
+        "0.1",
+        "0.1.1",
+        "2!0.1.0",
+        "0.1.0a1",
+        "0.1.0b1",
+        "0.1.0rc1",
+        "0.1.0.post2",
+        "0.1.0a3.post2",
+        "0.1.0rc123.post2",
+        "0.1.0.dev3",
+        "0.1.0.dev3+41",
+        "1!0.1.0rc123.post2.dev4+41ax",
+    ],
+)
+def test_equal(version_str: str) -> None:
+    assert Version(version_str) == Version(version_str)
+    assert hash(Version(version_str)) == hash(Version(version_str))
+
+
+# (start, part, expected)
+BUMPS: list[tuple[str, str, str]] = [
+    ("1", "local", "1+1"),
+    ("1.2.3+40", "local", "1.2.3+41"),
+    ("1.2.3+foo19", "local", "1.2.3+foo20"),
+    ("1.2.3+foo0109", "local", "1.2.3+foo0110"),
+    ("1.2.3+foo99", "local", "1.2.3+foo100"),
+    ("1.2.3+ubuntu.9", "local", "1.2.3+ubuntu.10"),
+    ("1", "epoch", "1!1"),
+    ("1!1", "epoch", "2!1"),
+    ("1", "major", "2"),
+    ("1", "minor", "1.1"),
+    ("1", "patch", "1.0.1"),
+    ("1", "a", "1a1"),
+    ("1a1", "a", "1a2"),
+    ("1", "b", "1b1"),
+    ("1", "rc", "1rc1"),
+    ("1rc1", "rc", "1rc2"),
+    ("1", "post", "1.post1"),
+    ("1.post1", "post", "1.post2"),
+    ("1", "dev", "1.dev1"),
+    ("1.dev1", "dev", "1.dev2"),
+    ("1.2.3", "rc", "1.2.3rc1"),
+    ("1.1.1", "patch", "1.1.2"),
+    ("1.1.2", "minor", "1.2.0"),
+    ("0.9", "major", "1.0"),
+    ("1.0", "a", "1.0a1"),
+    ("1.0a1", "a", "1.0a2"),
+    ("1.0a2", "b", "1.0b1"),
+    ("1.01", "rc", "1.1rc1"),
+]
+
+
+@pytest.mark.parametrize(("start", "part", "expected"), BUMPS)
+def test_bump(start: str, part: str, expected: str) -> None:
+    assert str(Version(start).bump(part=part)) == expected
+
+
+@pytest.mark.parametrize(
+    ("start", "expected"),
+    [
+        ("1.0.rc1", "1.0"),
+        ("1.0.rc1.dev1", "1.0"),
+        ("1.0.rc1.post2", "1.0"),
+        ("1.0.rc1+foo3", "1.0"),
+        ("1.0.rc1.post3.dev4+foo5", "1.0"),
+    ],
+)
+def test_bump_release(start: str, expected: str) -> None:
+    assert str(Version(start).bump_release()) == expected
+
+
+# (start, set() keyword arguments, expected)
+SETS: list[tuple[str, dict[str, Any], str]] = [
+    ("1.2", {"part": "epoch", "value": "2"}, "2!1.2"),
+    ("1.2", {"part": "major", "value": "2"}, "2.2"),
+    ("1.2", {"part": "major", "value": "2", "clear_right": True}, "2.0"),
+    ("1.2", {"part": "minor", "value": "5"}, "1.5"),
+    ("1.2.3-rc2", {"part": "minor", "value": "5"}, "1.5.3rc2"),
+    ("1.2-rc2", {"part": "minor", "value": "5"}, "1.5rc2"),
+    ("1.2-rc2", {"part": "minor", "value": "5", "clear_right": False}, "1.5rc2"),
+    ("1.2-rc2", {"part": "minor", "value": "5", "clear_right": True}, "1.5"),
+    ("1.2", {"part": "major", "value": "2"}, "2.2"),
+    ("1.2", {"part": "local", "value": "foo0100"}, "1.2+foo0100"),
+    ("1.2", {"part": "dev", "value": "dev"}, "1.2.dev0"),
+    ("1.2", {"part": "dev", "value": ""}, "1.2"),
+    ("1.2", {"part": "rc", "value": ""}, "1.2rc0"),
+]
+
+
+@pytest.mark.parametrize(("start", "kwargs", "expected"), SETS)
+def test_set(start: str, kwargs: dict[str, Any], expected: str) -> None:
+    assert str(Version(start).set(**kwargs)) == expected
+
+
+def test_missing_minor_ordering() -> None:
+    """A release without a minor part sorts before the same release with one."""
     assert Version("1") == Version("1")
-    assert Version("0.1") == Version("0.1")
-    assert Version("0.1.1") == Version("0.1.1")
-    assert Version("2!0.1.0") == Version("2!0.1.0")
-    assert Version("0.1.0a1") == Version("0.1.0a1")
-    assert Version("0.1.0b1") == Version("0.1.0b1")
-    assert Version("0.1.0rc1") == Version("0.1.0rc1")
-    assert Version("0.1.0.post2") == Version("0.1.0.post2")
-    assert Version("0.1.0a3.post2") == Version("0.1.0a3.post2")
-    assert Version("0.1.0rc123.post2") == Version("0.1.0rc123.post2")
-    assert Version("0.1.0.dev3") == Version("0.1.0.dev3")
-    assert Version("0.1.0.dev3+41") == Version("0.1.0.dev3+41")
-    assert Version("1!0.1.0rc123.post2.dev4+41ax") == Version("1!0.1.0rc123.post2.dev4+41ax")
+    assert not Version("1") < Version("1")
+    for longer in ("1.0", "1.1"):
+        assert Version("1") < Version(longer)
+        assert not Version(longer) < Version("1")
+        assert Version("1") != Version(longer)
 
 
-def test_bump() -> None:
-    assert Version("1").bump(part="local") == Version("1+1")
-    assert Version("1.2.3+40").bump(part="local") == Version("1.2.3+41")
-    assert str(Version("1.2.3+foo19").bump(part="local")) == "1.2.3+foo20"
-    assert str(Version("1.2.3+foo0109").bump(part="local")) == "1.2.3+foo0110"
-    assert str(Version("1.2.3+foo99").bump(part="local")) == "1.2.3+foo100"
-    assert str(Version("1.2.3+ubuntu.9").bump(part="local")) == "1.2.3+ubuntu.10"
-    assert Version("1").bump(part="epoch") == Version("1!1")
-    assert Version("1!1").bump(part="epoch") == Version("2!1")
-    assert Version("1").bump(part="major") == Version("2")
-    assert Version("1").bump(part="minor") == Version("1.1")
-    assert Version("1").bump(part="patch") == Version("1.0.1")
-    assert Version("1").bump(part="a") == Version("1a1")
-    assert Version("1a1").bump(part="a") == Version("1a2")
-    assert Version("1").bump(part="b") == Version("1b1")
-    assert Version("1").bump(part="rc") == Version("1rc1")
-    assert Version("1rc1").bump(part="rc") == Version("1rc2")
-    assert Version("1").bump(part="post") == Version("1.post1")
-    assert Version("1.post1").bump(part="post") == Version("1.post2")
-    assert Version("1").bump(part="dev") == Version("1.dev1")
-    assert Version("1.dev1").bump(part="dev") == Version("1.dev2")
-    assert Version("1.2.3").bump(part="rc") == Version("1.2.3rc1")
-
-
-def test_bump_release() -> None:
-    assert str(Version("1.0.rc1").bump_release()) == "1.0"
-    assert str(Version("1.0.rc1.dev1").bump_release()) == "1.0"
-    assert str(Version("1.0.rc1.post2").bump_release()) == "1.0"
-    assert str(Version("1.0.rc1+foo3").bump_release()) == "1.0"
-    assert str(Version("1.0.rc1.post3.dev4+foo5").bump_release()) == "1.0"
-
-
-def test_set() -> None:
-    assert str(Version("1.2").set(part="epoch", value="2")) == "2!1.2"
-    assert str(Version("1.2").set(part="major", value="2")) == "2.2"
-    assert str(Version("1.2").set(part="major", value="2", clear_right=True)) == "2.0"
-    assert str(Version("1.2").set(part="minor", value="5")) == "1.5"
-    assert str(Version("1.2.3-rc2").set(part="minor", value="5")) == "1.5.3rc2"
-    assert str(Version("1.2-rc2").set(part="minor", value="5")) == "1.5rc2"
-    assert str(Version("1.2-rc2").set(part="minor", value="5", clear_right=False)) == "1.5rc2"
-    assert str(Version("1.2-rc2").set(part="minor", value="5", clear_right=True)) == "1.5"
-    assert str(Version("1.2").set(part="major", value="2")) == "2.2"
-
-    assert str(Version("1.2").set(part="local", value="foo0100")) == "1.2+foo0100"
-    assert str(Version("1.2").set(part="dev", value="dev")) == "1.2.dev0"
-    assert str(Version("1.2").set(part="dev", value="")) == "1.2"  # setting to empty string clears part value
-    assert str(Version("1.2").set(part="rc", value="")) == "1.2rc0"
-
-
-def test_normalizations() -> None:
-    assert str(Version("1.2.3")) == "1.2.3"
-    assert str(Version("1.2.3.a")) == "1.2.3a0"
-    assert str(Version("1.2.3.a1")) == "1.2.3a1"
-    assert str(Version("1.2.3.a01")) == "1.2.3a1"
-    assert str(Version("1.2.3alpha1")) == "1.2.3a1"
-    assert str(Version("1.2.3beta1")) == "1.2.3b1"
-    assert str(Version("1.2.3c1")) == "1.2.3rc1"
-    assert str(Version("1.2.3pre1")) == "1.2.3rc1"
-    assert str(Version("1.2.3preview1")) == "1.2.3rc1"
-    assert str(Version("1.2.3preview")) == "1.2.3rc0"
-    assert str(Version("1.2.3.A")) == "1.2.3a0"
-    assert str(Version("1.2.3.A1")) == "1.2.3a1"
-    assert str(Version("1.2.3.A01")) == "1.2.3a1"
-    assert str(Version("1.2.3Alpha1")) == "1.2.3a1"
-    assert str(Version("1.2.3BETA1")) == "1.2.3b1"
-    assert str(Version("1.2.3C1")) == "1.2.3rc1"
-    assert str(Version("1.2.3PRE1")) == "1.2.3rc1"
-    assert str(Version("1.2.3Preview1")) == "1.2.3rc1"
-    assert str(Version("1.2.3PREVIEW")) == "1.2.3rc0"
-
-
-def test_prerelease_separators() -> None:
-    assert str(Version("1.1a")) == "1.1a0"
-    assert str(Version("1.1.a")) == "1.1a0"
-    assert str(Version("1.1-a")) == "1.1a0"
-    assert str(Version("1.1_a")) == "1.1a0"
-    assert str(Version("1.1a.2")) == "1.1a2"
-    assert str(Version("1.1a-2")) == "1.1a2"
-    assert str(Version("1.1a_2")) == "1.1a2"
-
-
-def test_postrelease_separators() -> None:
-    assert str(Version("1.2.3.post1")) == "1.2.3.post1"
-    assert str(Version("1.2.3.post.1")) == "1.2.3.post1"
-    assert str(Version("1.2.3.post-1")) == "1.2.3.post1"
-    assert str(Version("1.2.3.post_1")) == "1.2.3.post1"
-    assert str(Version("1.2.3-post1")) == "1.2.3.post1"
-    assert str(Version("1.2.3-post.1")) == "1.2.3.post1"
-    assert str(Version("1.2.3-post-1")) == "1.2.3.post1"
-    assert str(Version("1.2.3-post_1")) == "1.2.3.post1"
-    assert str(Version("1.2.3_post1")) == "1.2.3.post1"
-    assert str(Version("1.2.3_post.1")) == "1.2.3.post1"
-    assert str(Version("1.2.3_post-1")) == "1.2.3.post1"
-    assert str(Version("1.2.3_post_1")) == "1.2.3.post1"
-    assert str(Version("1.2.3.post")) == "1.2.3.post0"
-    assert str(Version("1.2.3-post")) == "1.2.3.post0"
-    assert str(Version("1.2.3_post")) == "1.2.3.post0"
-    assert str(Version("1.2.3-1")) == "1.2.3.post1"
-
-
-def test_dev_separators() -> None:
-    assert str(Version("1.2.3.dev1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3-dev1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3_dev1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3dev1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3.dev.1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3-dev-1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3_dev_1")) == "1.2.3.dev1"
-    assert str(Version("1.2.3dev")) == "1.2.3.dev0"
-
-
-def test_whitespaces() -> None:
-    assert str(Version(" 1.2.3")) == "1.2.3"
-    assert str(Version("\t1.2.3.a")) == "1.2.3a0"
-    assert str(Version("\n1.2.3.a1")) == "1.2.3a1"
-    assert str(Version("\r1.2.3.a01")) == "1.2.3a1"
-    assert str(Version("\f1.2.3alpha1")) == "1.2.3a1"
-    assert str(Version("\v1.2.3beta1")) == "1.2.3b1"
-    assert str(Version("1.2.3c1 ")) == "1.2.3rc1"
-    assert str(Version("1.2.3pre1\t")) == "1.2.3rc1"
-    assert str(Version("1.2.3preview1\n")) == "1.2.3rc1"
-    assert str(Version("1.2.3preview\r")) == "1.2.3rc0"
-    assert str(Version("1.2.3preview1\f")) == "1.2.3rc1"
-    assert str(Version("1.2.3preview1\v")) == "1.2.3rc1"
-    assert str(Version(" \t\n\r\f\v1.2.3preview1 \t\n\r\f\v")) == "1.2.3rc1"
-
-
-def test_v_prefix() -> None:
-    assert str(Version("v1.2.3.dev1")) == "1.2.3.dev1"
-    assert str(Version("V1.1")) == "1.1"
-
-
-def test_local() -> None:
-    assert str(Version("v1.2.3+foo")) == "1.2.3+foo"
-    assert str(Version("v1.2.3+foo0100")) == "1.2.3+foo0100"
-    assert str(Version("v1.2.3+ubuntu.1")) == "1.2.3+ubuntu.1"
-    assert str(Version("v1.2.3+ubuntu-1")) == "1.2.3+ubuntu.1"
-    assert str(Version("v1.2.3+ubuntu_1")) == "1.2.3+ubuntu.1"
+@pytest.mark.parametrize("version_str", ["1.2.3.", "vv1.0"], ids=["trailing-dot", "double-v"])
+def test_invalid_version(version_str: str) -> None:
+    with pytest.raises(ValueError, match="Invalid version string"):
+        Version(version_str)
 
 
 def test_major_minor() -> None:
@@ -230,67 +309,6 @@ def test_major_minor() -> None:
         version_str = f"0.{version_value}"
         assert str(Version(version_str)) == version_str
         assert str(Version(version_str).bump(part="minor")) == f"0.{version_value + 1}"
-
-
-def test_major_minor_micro() -> None:
-    assert str(Version("1.1.0")) == "1.1.0"
-    assert str(Version("1.1.1").bump(part="patch")) == "1.1.2"
-    assert str(Version("1.1.2").bump(part="minor")) == "1.2.0"
-
-
-def test_major_minor_pre() -> None:
-    assert str(Version("0.9").bump(part="major")) == "1.0"
-    assert str(Version("1.0").bump(part="a")) == "1.0a1"
-    assert str(Version("1.0a1").bump(part="a")) == "1.0a2"
-    assert str(Version("1.0a2").bump(part="b")) == "1.0b1"
-    assert str(Version("1.01").bump(part="rc")) == "1.1rc1"
-    assert str(Version("1.0.rc1").bump_release()) == "1.0"
-    assert str(Version("1.1a1")) == "1.1a1"
-
-
-def test_major_minor_post() -> None:
-    assert str(Version("0.9")) == "0.9"
-    assert str(Version("1.0.dev1")) == "1.0.dev1"
-    assert str(Version("1.0.dev2")) == "1.0.dev2"
-    assert str(Version("1.0.dev3")) == "1.0.dev3"
-    assert str(Version("1.0.dev4")) == "1.0.dev4"
-    assert str(Version("1.0c1")) == "1.0rc1"  # c promoted to rc
-    assert str(Version("1.0c2")) == "1.0rc2"  # c promoted to rc
-    assert str(Version("1.0")) == "1.0"
-    assert str(Version("1.0.post1")) == "1.0.post1"
-    assert str(Version("1.1.dev1")) == "1.1.dev1"
-
-
-def test_date_versions() -> None:
-    assert str(Version("2012.1")) == "2012.1"
-    assert str(Version("2012.2")) == "2012.2"
-    assert str(Version("2012.3")) == "2012.3"
-    assert str(Version("2012.15")) == "2012.15"
-    assert str(Version("2013.1")) == "2013.1"
-    assert str(Version("2013.2")) == "2013.2"
-
-
-def test_possible_combinations() -> None:
-    assert str(Version("1.dev0")) == "1.dev0"
-    assert str(Version("1.0.dev456")) == "1.0.dev456"
-    assert str(Version("1.0a1")) == "1.0a1"
-    assert str(Version("1.0a2.dev456")) == "1.0a2.dev456"
-    assert str(Version("1.0a12.dev456")) == "1.0a12.dev456"
-    assert str(Version("1.0a12")) == "1.0a12"
-    assert str(Version("1.0b1.dev456")) == "1.0b1.dev456"
-    assert str(Version("1.0b2")) == "1.0b2"
-    assert str(Version("1.0b2.post345.dev456")) == "1.0b2.post345.dev456"
-    assert str(Version("1.0b2.post345")) == "1.0b2.post345"
-    assert str(Version("1.0rc1.dev456")) == "1.0rc1.dev456"
-    assert str(Version("1.0rc1")) == "1.0rc1"
-    assert str(Version("1.0")) == "1.0"
-    assert str(Version("1.0+abc.5")) == "1.0+abc.5"
-    assert str(Version("1.0+abc.7")) == "1.0+abc.7"
-    assert str(Version("1.0+5")) == "1.0+5"
-    assert str(Version("1.0.post456.dev34")) == "1.0.post456.dev34"
-    assert str(Version("1.0.post456")) == "1.0.post456"
-    assert str(Version("1.0.15")) == "1.0.15"
-    assert str(Version("1.1.dev1")) == "1.1.dev1"
 
 
 def test_release_width_equality() -> None:
@@ -328,59 +346,11 @@ def test_extra_release_segments() -> None:
     assert str(Version("1.2.3.4.dev1").bump_release()) == "1.2.3.4"
 
 
-def test_invalid_version() -> None:
-    with pytest.raises(ValueError, match="Invalid version string"):
-        assert str(Version("1.2.3.")) == "1.2.3"
-    with pytest.raises(ValueError, match="Invalid version string"):
-        Version("vv1.0")  # only a single leading 'v' is allowed
-
-
 def test_invalid_part_bump() -> None:
     version = Version("1.2.3")
     assert str(version.bump(part="minor")) == "1.3.0"
     with pytest.raises(ValueError, match="Invalid part value"):
         version.bump(part="foobar")
-
-
-def test_none_less_than_none() -> None:
-    # exercise release-width ordering with missing (None) minor parts
-
-    # both minors are None
-    ver1 = Version("1")
-    ver2 = Version("1")
-    ver1.minor = None
-    ver2.minor = None
-    assert not ver1 < ver2
-    assert ver1 == ver2
-
-    # int is not less than None
-    ver1 = Version("1")
-    ver2 = Version("1")
-    ver1.minor = 0
-    ver2.minor = None
-    assert not ver1 < ver2
-    assert ver1 != ver2
-
-    ver1 = Version("1")
-    ver2 = Version("1")
-    ver1.minor = 1
-    ver2.minor = None
-    assert not ver1 < ver2
-    assert ver1 != ver2
-
-    # None is less than int
-    ver1 = Version("1")
-    ver2 = Version("1")
-    ver1.minor = None
-    ver2.minor = 0
-    assert ver1 < ver2
-    assert ver1 != ver2
-
-    ver1 = Version("1")
-    ver2 = Version("1")
-    ver1.minor = None
-    ver2.minor = 1
-    assert ver1 < ver2
 
 
 def test_set_invalid_part() -> None:

@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import shutil
-import tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -34,77 +33,47 @@ def test_load_version() -> None:
     assert versions[1] == versions[0], f"project.version:{versions[0]} != tool.poetry.version:{versions[1]}"
 
 
-def test_save_version() -> None:
-    # copy good_pyproject.toml to a temporary directory as test_pyproject.toml.
-    good_pyproject_path = tests_dir / "good_pyproject.toml"
-    with tempfile.TemporaryDirectory() as tmp:
-        pyproject_toml_path = Path(tmp) / "test_pyproject.toml"
-        pyproject_toml_path.unlink(missing_ok=True)
-        assert good_pyproject_path.exists()
-        shutil.copy2(str(good_pyproject_path), str(pyproject_toml_path))
+def test_save_version(tmp_path: Path) -> None:
+    """saving updates every listed key, and loading reads the new version back"""
+    path = tmp_path / "pyproject.toml"
+    shutil.copy(tests_dir / "good_pyproject.toml", path)
+    keys = ["project.version", "tool.poetry.version"]
+    assert Version("1.2.3.dev1") not in PyProject.load_version(pyproject_toml_path=path, key_dot_notation_list=keys)
 
-        # get project.version and tool.poetry.version from the test_pyproject.toml
-        versions = PyProject.load_version(
-            pyproject_toml_path=pyproject_toml_path, key_dot_notation_list=["project.version", "tool.poetry.version"]
-        )
+    PyProject.save_version(pyproject_toml_path=path, key_dot_notation_list=keys, version=Version("1.2.3.dev1"))
 
-        # make sure they are not our test version
-        assert str(versions[0]) != "1.2.3.dev1"
-        assert versions[1] != Version("1.2.3.dev1")
-
-        # update the test_pyproject.toml with our test version for both project.version and tool.poetry.version
-        PyProject.save_version(
-            pyproject_toml_path=pyproject_toml_path,
-            key_dot_notation_list=["project.version", "tool.poetry.version"],
-            version=Version("1.2.3.dev1"),
-        )
-
-        # now make sure the file has our test version for both project.version and tool.poetry.version
-        versions = PyProject.load_version(
-            pyproject_toml_path=pyproject_toml_path, key_dot_notation_list=["project.version", "tool.poetry.version"]
-        )
-
-        assert str(versions[0]) == "1.2.3.dev1"
-        assert versions[1] == Version("1.2.3.dev1")
+    assert PyProject.load_version(pyproject_toml_path=path, key_dot_notation_list=keys) == [
+        Version("1.2.3.dev1"),
+        Version("1.2.3.dev1"),
+    ]
 
 
-def test_save_version_missing_table() -> None:
+def test_save_version_missing_table(tmp_path: Path) -> None:
     """saving a dotted key whose parent table is missing raises ValueError."""
-    with tempfile.TemporaryDirectory() as tmp:
-        pyproject_toml_path = Path(tmp) / "test_pyproject.toml"
-        pyproject_toml_path.write_text('[project]\nversion = "1.0.0"\n')
-        with pytest.raises(ValueError, match=r'Unable to save "tool\.poetry\.version": table not found'):
-            PyProject.save_version(
-                pyproject_toml_path=pyproject_toml_path,
-                key_dot_notation_list=["tool.poetry.version"],
-                version=Version("2.0.0"),
-            )
-
-
-def test_save_version_missing_file() -> None:
-    """saving to a nonexistent pyproject.toml raises FileNotFoundError."""
-    with tempfile.TemporaryDirectory() as tmp, pytest.raises(FileNotFoundError, match="Unable to open"):
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nversion = "1.0.0"\n')
+    with pytest.raises(ValueError, match=r'Unable to save "tool\.poetry\.version": table not found'):
         PyProject.save_version(
-            pyproject_toml_path=Path(tmp) / "nonexistent.toml",
+            pyproject_toml_path=path, key_dot_notation_list=["tool.poetry.version"], version=Version("2")
+        )
+
+
+def test_save_version_missing_file(tmp_path: Path) -> None:
+    """saving to a nonexistent pyproject.toml raises FileNotFoundError."""
+    with pytest.raises(FileNotFoundError, match="Unable to open"):
+        PyProject.save_version(
+            pyproject_toml_path=tmp_path / "nonexistent.toml",
             key_dot_notation_list=["project.version"],
             version=Version("2.0.0"),
         )
 
 
-def test_save_version_custom_leaf_key() -> None:
+def test_save_version_custom_leaf_key(tmp_path: Path) -> None:
     """the last segment of the dotted key is the key that gets updated."""
-    with tempfile.TemporaryDirectory() as tmp:
-        pyproject_toml_path = Path(tmp) / "test_pyproject.toml"
-        pyproject_toml_path.write_text('[tool.custom]\nother = "9.9.9"\n')
-        PyProject.save_version(
-            pyproject_toml_path=pyproject_toml_path,
-            key_dot_notation_list=["tool.custom.other"],
-            version=Version("2.0.0"),
-        )
-        versions = PyProject.load_version(
-            pyproject_toml_path=pyproject_toml_path, key_dot_notation_list=["tool.custom.other"]
-        )
-        assert versions[0] == Version("2.0.0")
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[tool.custom]\nother = "9.9.9"\n')
+    PyProject.save_version(pyproject_toml_path=path, key_dot_notation_list=["tool.custom.other"], version=Version("2"))
+    assert path.read_text() == '[tool.custom]\nother = "2"\n'
 
 
 def test_save_keeps_file_permissions(tmp_path: Path) -> None:

@@ -2,11 +2,13 @@
 #
 # SPDX-License-Identifier: MIT
 
+"""Tests of the command functions called by the CLI, using a plain settings namespace."""
+
 from __future__ import annotations
 
 import argparse
 import sys
-import tempfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -16,118 +18,79 @@ from loguru import logger
 
 from version_bumper.commands import bump_command, get_command, release_command, set_command
 
-
-def test_bump_version_no_versions() -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write("[project]\n[tool.poetry]\n")
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.part = "minor"
-        with pytest.raises(ValueError, match=r"Unable to extract neither project\.version nor tool\.poetry\.version"):
-            bump_command(settings)
+NO_VERSIONS = "[project]\n[tool.poetry]\n"
+NO_VERSION_ERROR = r"Unable to extract neither project\.version nor tool\.poetry\.version"
 
 
-def test_bump_version_different_versions() -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write('[project]\nversion = "1.2.3"\n[tool.poetry]\nversion = "2.3.4"\n')
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.part = "minor"
-        with pytest.raises(ValueError, match=r"project\.version 1\.2\.3 does not match tool\.poetry\.version 2\.3\.4"):
-            bump_command(settings)
+@pytest.fixture(autouse=True)
+def log_to_stderr(capsys: CaptureFixture[Any]) -> Iterator[None]:  # noqa: ARG001
+    """Send command output to stderr for capsys, and remove the handler afterwards.
+
+    Depends on capsys so the handler is bound to the captured stderr, not the real one.
+    """
+    handler_id = logger.add(sys.stderr, format="{message}", level="INFO")
+    yield
+    logger.remove(handler_id)
 
 
-def test_bump_version_no_project_version() -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write('[project]\n[tool.poetry]\nversion = "1.2.3"\n')
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.part = "minor"
-        with pytest.raises(ValueError, match=r"project\.version None does not match tool\.poetry\.version"):
-            bump_command(settings)
+@pytest.fixture
+def settings_for(tmp_path: Path) -> Callable[..., argparse.Namespace]:
+    """Write a pyproject.toml with the given content and return settings pointing at it."""
+
+    def _settings_for(content: str, **values: Any) -> argparse.Namespace:
+        path = tmp_path / "pyproject.toml"
+        path.write_text(content)
+        defaults: dict[str, Any] = {"json": False, "text": False, "project": True, "poetry": True}
+        return argparse.Namespace(pyproject_toml_path=path, **{**defaults, **values})
+
+    return _settings_for
 
 
-def test_bump_version_no_poetry_version(capsys: CaptureFixture[Any]) -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write('[project]\nversion = "1.2.3"\n[tool.poetry]\n')
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.part = "minor"
-        settings.json = False
-        settings.text = False
-        bump_command(settings)
-        captured = capsys.readouterr()
-        assert "1.3.0" in captured.err
+@pytest.mark.parametrize("command", [bump_command, release_command, set_command])
+def test_no_versions(settings_for: Callable[..., argparse.Namespace], command: Callable[..., None]) -> None:
+    settings = settings_for(NO_VERSIONS, part="minor", value="1", clear_right=False)
+    with pytest.raises(ValueError, match=NO_VERSION_ERROR):
+        command(settings)
 
 
-def test_release_version_no_versions() -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write("[project]\n[tool.poetry]\n")
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.part = "minor"
-        with pytest.raises(ValueError, match=r"Unable to extract neither project\.version nor tool\.poetry\.version"):
-            release_command(settings)
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (
+            '[project]\nversion = "1.2.3"\n[tool.poetry]\nversion = "2.3.4"\n',
+            r"project\.version 1\.2\.3 does not match tool\.poetry\.version 2\.3\.4",
+        ),
+        (
+            '[project]\n[tool.poetry]\nversion = "1.2.3"\n',
+            r"project\.version None does not match tool\.poetry\.version",
+        ),
+    ],
+    ids=["different", "no-project-version"],
+)
+def test_bump_mismatched_versions(settings_for: Callable[..., argparse.Namespace], content: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        bump_command(settings_for(content, part="minor"))
 
 
-def test_get_version_missing_key(capsys: CaptureFixture[Any]) -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write('[project]\nversion = "1.2.3"\n')
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.project = True
-        settings.poetry = True
-        settings.json = False
-        settings.text = False
-        get_command(settings)
-        captured = capsys.readouterr()
-        assert "tool.poetry.version" in captured.err
-        assert "not found" in captured.err
-        assert "project.version: 1.2.3" in captured.err
+def test_bump_without_poetry_version_does_not_create_it(
+    settings_for: Callable[..., argparse.Namespace], capsys: CaptureFixture[Any]
+) -> None:
+    settings = settings_for('[project]\nversion = "1.2.3"\n[tool.poetry]\n', part="minor")
+    bump_command(settings)
+    assert "version: 1.3.0" in capsys.readouterr().err
+    assert settings.pyproject_toml_path.read_text() == '[project]\nversion = "1.3.0"\n[tool.poetry]\n'
 
 
-def test_set_version_part_no_versions() -> None:
-    logger.add(sys.stderr, format="{time} {level} {message}", level="INFO")
-    with tempfile.TemporaryDirectory() as tmp:
-        filepath = Path(tmp) / "test_pyproject.toml"
-        with filepath.open("w") as f:
-            f.write("[project]\n[tool.poetry]\n")
-        settings = argparse.Namespace()
-        settings.pyproject_toml_path = filepath
-        settings.part = "minor"
-        with pytest.raises(ValueError, match=r"Unable to extract neither project\.version nor tool\.poetry\.version"):
-            set_command(settings)
+def test_get_version_missing_key(settings_for: Callable[..., argparse.Namespace], capsys: CaptureFixture[Any]) -> None:
+    get_command(settings_for('[project]\nversion = "1.2.3"\n'))
+    err = capsys.readouterr().err
+    assert '"tool.poetry.version" not found' in err
+    assert "project.version: 1.2.3" in err
 
 
-def test_get_version_none_found(tmp_path: Path) -> None:
+def test_get_version_none_found(settings_for: Callable[..., argparse.Namespace]) -> None:
     """get must fail (not print nothing and succeed) when no requested version exists."""
-    filepath = tmp_path / "test_pyproject.toml"
-    filepath.write_text('[project]\nname = "x"\n')
-    settings = argparse.Namespace()
-    settings.pyproject_toml_path = filepath
-    settings.project = True
-    settings.poetry = True
-    settings.json = False
-    settings.text = True
     with pytest.raises(
         ValueError, match=r"No version found in .* \(looked for project\.version, tool\.poetry\.version\)"
     ):
-        get_command(settings)
+        get_command(settings_for('[project]\nname = "x"\n', text=True))
