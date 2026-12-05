@@ -24,6 +24,16 @@ tasks:
       NEW_VERSION:
         sh: task version:pyproject
     cmds:
+      - |
+        # version:bump changes the project version, but not uv.lock, which records it too.
+        # Any later uv command re-locks, which would fail the clean-tree check below, so
+        # bring the lock up to date and commit it first.
+        uv lock --quiet
+        if [ -n "$(git status --porcelain uv.lock)" ]; then
+          git add uv.lock
+          git commit -m "chore: update uv.lock for v{{.NEW_VERSION}}" --no-verify
+          echo "✅ Committed updated uv.lock"
+        fi
       - echo "🪝 Running pre-commit hooks before readiness checks..."
       - task: :execute-pre-commit
       - echo "🔍 Verifying release readiness..."
