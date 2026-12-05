@@ -16,6 +16,14 @@ and this project adheres to
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.3.1] - 2026-12-05
+
+### Added
+
 - Release workflow: pushing a `vX.Y.Z` tag (`task release:tag`) tests it
   under every supported Python, builds, publishes to PyPI and creates the
   GitHub release. It can also be run by hand for an existing tag.
