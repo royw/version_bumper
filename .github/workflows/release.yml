@@ -69,7 +69,7 @@ jobs:
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
       - name: Install
         run: uv sync --locked --all-extras --python ${{ matrix.python }}
       - name: Test (fails below the coverage floor in pyproject.toml)
@@ -84,7 +84,7 @@ jobs:
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
       - name: Check the tag matches the project version
         run: |
           version=$(uv run --no-project python -c \
