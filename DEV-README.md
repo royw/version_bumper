@@ -253,7 +253,9 @@ Real quick
 
 - `env:check` verifies the required tools are installed.
 - `check` runs the quality gate: emoji fix, `format`, `lint`,
-  `metrics:complexity`, and `test:parallel`. `metrics:complexity` fails if any
+  `metrics:complexity`, and `test:coverage`. `test:coverage` fails if line and
+  branch coverage of the package drop below 100% (`fail_under` in
+  `pyproject.toml`). `metrics:complexity` fails if any
   function in `src/`, `scripts/`, or `taskfiles/helpers/` has a cyclomatic
   (radon) or cognitive (complexipy) complexity above 5; `tests/` is held to the
   cognitive limit. ruff's `C901` check uses the same limit.

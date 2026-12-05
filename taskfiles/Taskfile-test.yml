@@ -41,8 +41,7 @@ tasks:
           split: " "
         cmd: |
           echo "📋 Testing with Python {{.ITEM}}"
-          bash -c 'set -o pipefail; uv run --python {{.ITEM}} pytest --timeout {{.TEST_TIMEOUT}} {{.TESTS_CORE}} --cov=src/{{.APP_NAME}} --tb=short --color=yes 2>&1 | grep -Pv "^src/\S+\s+\d+\s+\d+\s+\d+%$"'
-      - task: env:sync
+          bash -c 'set -o pipefail; uv run --isolated --all-extras --python {{.ITEM}} pytest --timeout {{.TEST_TIMEOUT}} {{.TESTS_CORE}} --cov=src/{{.APP_NAME}} --tb=short --color=yes 2>&1 | grep -Pv "^src/\S+\s+\d+\s+\d+\s+\d+%$"'
       - echo "✅ All Python versions tested successfully!"
     silent: true
 

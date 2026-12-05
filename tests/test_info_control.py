@@ -30,3 +30,7 @@ def test_longhelp() -> None:
 def test_default_longhelp() -> None:
     info_control = InfoControl(app_package=".")
     assert info_control._load_longhelp() == ("Long Help not available.  Please add docstring to ..__init__.py")
+
+
+def test_no_app_package() -> None:
+    assert InfoControl(app_package=None)._load_version() == InfoControl.DEFAULT_VERSION

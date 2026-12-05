@@ -120,3 +120,36 @@ def test_json_load_not_a_dict(tmp_path: Path) -> None:
     filepath.write_text('["a", "list", "not", "a", "dict"]')
     with pytest.raises(ValueError, match="is not a dictionary"):
         ConfigFile().load(filepath=filepath)
+
+
+def test_missing_config_file_gives_no_defaults(tmp_path: Path) -> None:
+    """--config naming a file that does not exist is not an error; it just supplies no defaults."""
+    config_file = ConfigFile()
+    config_file.section_name = "app"
+    _parser, _remaining, defaults = config_file.parser(args=["--config", str(tmp_path / "missing.toml")])
+    assert defaults == {}
+
+
+def test_config_file_without_section_gives_no_defaults(tmp_path: Path) -> None:
+    config_file = ConfigFile()
+    config_file.section_name = "app"
+    config_file.persist_keys = {"persisted"}
+    filepath = tmp_path / "other.toml"
+    filepath.write_text('[other]\npersisted = "yes"\n')
+    _parser, _remaining, defaults = config_file.parser(args=["--config", str(filepath)])
+    assert defaults == {}
+
+
+def test_save_config_file_without_persist_keys(tmp_path: Path) -> None:
+    """with no persist_keys, an empty section is saved."""
+    config_file = ConfigFile()
+    config_file.section_name = "app"
+    config_file.save_config_filepath = tmp_path / "saved.toml"
+    config_file.save_config_file({"a_str": "value"})
+    assert config_file.load(config_file.save_config_filepath) == {"app": {}}
+
+
+def test_no_config_file_gives_no_defaults() -> None:
+    """without --config or a default config file there is nothing to load."""
+    _parser, _remaining, defaults = ConfigFile().parser(args=[])
+    assert defaults == {}

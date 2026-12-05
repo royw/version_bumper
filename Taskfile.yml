@@ -81,8 +81,8 @@ tasks:
   check:
     desc: Run all code quality checks
     summary:
-      Runs formatting, linting, complexity checks, pyproject consistency check,
-      and all tests
+      Runs formatting, linting, complexity checks, and all tests with coverage
+      (fails below the fail_under floor in pyproject.toml)
     deps:
       - env:clean:bytecodes
     cmds:
@@ -90,7 +90,7 @@ tasks:
       - task: format
       - task: lint
       - task: metrics:complexity
-      - task: test:parallel
+      - task: test:coverage
 
   build:
     desc: Build distribution packages

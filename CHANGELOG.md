@@ -18,6 +18,12 @@ and this project adheres to
 
 ### Changed
 
+- Python 3.13 and 3.14 are tested (`.python-versions`, tox) and listed in
+  the classifiers.
+- `task check` runs the tests with coverage and fails below 100% line and
+  branch coverage (`fail_under` in `pyproject.toml`; abstract methods are
+  excluded). Tests no longer read or write the real
+  `~/.config/version_bumper.toml`.
 - Tests restructured: CLI, version, command, and config-file tests are
   parametrized (each case reports separately), use pytest's `tmp_path`
   instead of writing under `tests/tmp/`, and the command tests remove the
@@ -43,6 +49,12 @@ and this project adheres to
 
 ### Fixed
 
+- `task test:all` only worked for the Python version already in `.venv`: for
+  the others it recreated `.venv` without the test dependencies and failed.
+  It now runs each version in an isolated environment.
+- `scripts/run-mypy-all-python-versions.sh` read `.python-version` (one
+  version) instead of `.python-versions`, and passed whenever the last
+  version passed; it now checks every version and fails if any fails.
 - A config file that cannot be parsed (`--config FILE`, or the default
   `~/.config/version_bumper.toml`, which is read on every run) crashed with a
   traceback. It is now a usage error (exit 2) naming the file.

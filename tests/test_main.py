@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -18,6 +19,7 @@ import pytest
 from _pytest.capture import CaptureFixture
 
 from version_bumper.__main__ import Settings, main
+from version_bumper.clibones.application_settings import ApplicationSettings
 from version_bumper.pyproject import PyProject
 from version_bumper.version import Version
 
@@ -327,3 +329,54 @@ def test_corrupt_config_file_is_a_usage_error(capsys: CaptureFixture[Any], tmp_p
         main(["--config", str(config_filepath), "get"])
     assert e.value.code == 2
     assert f"The config file ({config_filepath}) could not be loaded" in capsys.readouterr().err
+
+
+def test_version_silent(run: Run, pyproject: Path) -> None:
+    """--silent sets the version without printing it."""
+    assert run("version", "3.0", "--silent") == (0, "")
+    assert PyProject.load_version(pyproject_toml_path=pyproject, key_dot_notation_list=["project.version"]) == [
+        Version("3.0")
+    ]
+
+
+def test_settings_help_before_parsing(capsys: CaptureFixture[Any]) -> None:
+    """help() before the arguments are parsed has no parser to print, but still returns 2."""
+    assert Settings(args=["--version"]).help() == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_default_config_file_in_home(run: Run) -> None:
+    """~/.config/version_bumper.toml supplies defaults when no --config is given."""
+    config_dir = Path.home() / ".config"
+    config_dir.mkdir()
+    (config_dir / "version_bumper.toml").write_text('[version_bumper]\nloglevel = "WARNING"\n')
+    assert run("get", "--text") == (0, "")
+
+
+def test_explicit_default_config_file(tmp_path: Path) -> None:
+    """An application can supply its own default config file instead of ~/.config/<package>.toml."""
+
+    class _Settings(ApplicationSettings):
+        def add_parent_parsers(self) -> list[argparse.ArgumentParser]:
+            return []
+
+        def add_arguments(self, parser: argparse.ArgumentParser, defaults: dict[str, str]) -> None:  # noqa: ARG002
+            parser.add_argument("--name", default="unset")
+
+        def validate_arguments(self, settings: argparse.Namespace, remaining_argv: list[str]) -> list[str]:  # noqa: ARG002
+            return []
+
+    config_filepath = tmp_path / "app.toml"
+    config_filepath.write_text('[app]\nname = "from-config"\n')
+    app_settings = _Settings(
+        app_name="app",
+        app_package="app",
+        app_description="",
+        config_sections=["app"],
+        default_config_file=config_filepath,
+        args=["--name", "from-args"],
+    )
+    app_settings.add_persist_keys({"name"})
+    with app_settings as settings:
+        assert settings.config_file == config_filepath
+        assert settings.name == "from-args"
