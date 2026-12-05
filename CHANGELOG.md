@@ -24,6 +24,10 @@ and this project adheres to
 
 ### Fixed
 
+- Tests failed when a test of `main()` ran earlier in the same pytest worker:
+  `main()` left a log handler on that test's closed output stream. Each test
+  now removes the log handlers it added.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
