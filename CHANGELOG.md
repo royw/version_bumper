@@ -28,6 +28,9 @@ and this project adheres to
 
 ### Fixed
 
+- `task docs:build` only worked in a shell with the project's virtual
+  environment activated: its metrics step ran `pytest`, `radon` and `pylint`
+  from the PATH. The docs scripts now run through `uv run`.
 - Every `task` command failed in a fresh clone ("Path not found:
   .python-version"): the Taskfile read the git-ignored `.python-version` for
   a variable nothing used. The variable is removed.

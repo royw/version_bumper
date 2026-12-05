@@ -14,6 +14,13 @@ import sys
 from pathlib import Path
 
 
+def _run_in_project_env(script: Path) -> int:
+    """Run a script with the project's Python, so the tools it runs (pytest, radon, pylint)
+    are the project's: helpers themselves run on whatever python is on the PATH."""
+    proc = subprocess.run(["uv", "run", "python", str(script)], check=False)
+    return proc.returncode
+
+
 def cmd_generate_tests(path: str) -> int:
     """Generate test documentation."""
     script = Path(path)
@@ -21,8 +28,7 @@ def cmd_generate_tests(path: str) -> int:
         sys.stdout.write("WARNING: scripts/generate_test_docs.py not found, skipping test documentation generation\n")
         return 0
 
-    proc = subprocess.run([sys.executable, str(script)], check=False)
-    return proc.returncode
+    return _run_in_project_env(script)
 
 
 def _should_filter_line(line: str) -> bool:
@@ -65,8 +71,7 @@ def cmd_generate_metrics(path: str) -> int:
         sys.stdout.write("WARNING: scripts/dev-metrics.py not found, skipping metrics generation\n")
         return 0
 
-    proc = subprocess.run([sys.executable, str(script)], check=False)
-    return proc.returncode
+    return _run_in_project_env(script)
 
 
 def cmd_rm_rf(path: str) -> int:
