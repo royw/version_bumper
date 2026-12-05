@@ -38,6 +38,9 @@ and this project adheres to
 
 ### Fixed
 
+- A config file's `pyproject_toml_path` (for example one written by
+  `--save-config-as`) was ignored: the `--pyproject` default of each command
+  overrode it, so `./pyproject.toml` was used instead.
 - A `pyproject.toml` that cannot be read or written (for example in a
   read-only directory) is reported as an error naming the file instead of a
   `PermissionError` traceback.

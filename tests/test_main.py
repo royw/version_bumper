@@ -580,10 +580,11 @@ def test_save_config_roundtrip(capsys: CaptureFixture[Any]) -> None:
         data = config_filepath.read_text()
         assert "pyproject_toml_path" in data
         assert "loglevel" in data
-        # the saved config can be loaded back
+        # the saved config can be loaded back, and its pyproject path is used
+        capsys.readouterr()
         assert main(["--config", str(config_filepath), "get", "--project", "--text"]) == 0
         captured = capsys.readouterr()
-        assert f"{STARTING_VERSION_STR}\n" in captured.out
+        assert captured.out == f"{STARTING_VERSION_STR}\n"
 
 
 def test_get_no_version_exits_nonzero(tmp_path: Path) -> None:

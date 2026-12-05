@@ -69,7 +69,7 @@ class Settings(ApplicationSettings):
         """
         return []
 
-    def add_arguments(self, parser: argparse.ArgumentParser, defaults: dict[str, str]) -> None:  # noqa: ARG002
+    def add_arguments(self, parser: argparse.ArgumentParser, defaults: dict[str, str]) -> None:
         """This is where you should add arguments to the parser.
 
         To add application arguments, you should override this method.
@@ -86,7 +86,9 @@ class Settings(ApplicationSettings):
             _parser.add_argument(
                 "--pyproject",
                 dest="pyproject_toml_path",
-                default=Path("pyproject.toml"),
+                # Subcommand defaults override the main parser's defaults, so the config
+                # file's value must be applied here for it to take effect.
+                default=Path(defaults.get("pyproject_toml_path", "pyproject.toml")),
                 type=Path,
                 action="store",
                 help="The pyproject.toml file to read and update. (default: ./pyproject.toml)",
