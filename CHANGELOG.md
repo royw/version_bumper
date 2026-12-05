@@ -25,6 +25,9 @@ and this project adheres to
 
 ### Fixed
 
+- Every `task` command failed in a fresh clone ("Path not found:
+  .python-version"): the Taskfile read the git-ignored `.python-version` for
+  a variable nothing used. The variable is removed.
 - `task release:tag` read the default branch from `origin/HEAD`, which is not
   set in every clone: it printed "fatal: ref refs/remotes/origin/HEAD is not
   a symbolic ref" and ran `git push origin` with no branch. It now asks

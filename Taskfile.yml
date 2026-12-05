@@ -59,9 +59,6 @@ vars:
   PYTHON_VERSIONS:
     sh: python taskfiles/helpers/task-helper.py python-versions .python-versions
 
-  PYTHON_VERSION:
-    sh: python taskfiles/helpers/task-helper.py python-version .python-version
-
   EMOJI_REPLACEMENTS_MAP:
     "✅:PASS ❌:FAIL ⚠️:WARNING 🔍:SEARCH 📦:PACKAGE 🐧:LINUX 🚀:DEPLOY
     🎯:TARGET 🏆:SUCCESS 🎉:COMPLETE 📊:REPORT 🧪:TEST 🔴:HIGH 🟡:MEDIUM 🟢:LOW

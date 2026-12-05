@@ -458,7 +458,7 @@ tests/                    # unit test files
 .gitignore                # files not to check in to git
 .pre-commit-config.yaml   # pre-commit config file
 .pymarkdown.json          # pymarkdownlnt markdown lint config
-.python-version           # primary python versions (first line is used by uv)
+.python-version           # optional local uv python pin (git-ignored, not required)
 .python-versions          # python versions used by `task test:all`
 .shellcheckrc             # shellcheck configuration
 CHANGELOG.md              # project changelog
