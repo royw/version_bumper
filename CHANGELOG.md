@@ -16,6 +16,14 @@ and this project adheres to
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.3.2] - 2026-12-05
+
+### Added
+
 - The docs are published to GitHub Pages at
   <https://royw.github.io/version_bumper/> after CI passes on `main`, and
   the project's documentation URL points there.
