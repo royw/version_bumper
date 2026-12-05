@@ -8,7 +8,8 @@
 #     prettier, codespell, reuse, ...), failing on any change a hook would make
 #   - complexity: task metrics:complexity (no function above complexity 5)
 #   - test: the tests under every Python version in .python-versions, failing below
-#     the coverage floor in pyproject.toml
+#     the coverage floor in pyproject.toml; on main, the first version's coverage
+#     report is saved for the README's coverage badge (coverage-badge.yml)
 
 name: CI
 
@@ -101,4 +102,15 @@ jobs:
       - name: Install
         run: uv sync --locked --all-extras --python ${{ matrix.python }}
       - name: Test (fails below the coverage floor in pyproject.toml)
-        run: uv run --no-sync pytest --cov=version_bumper
+        run:
+          uv run --no-sync pytest --cov=version_bumper --cov-report=term-missing
+          --cov-report=json:coverage.json
+      # coverage-badge.yml publishes this as the README's coverage badge
+      - if:
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          strategy.job-index == 0
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.json
+          if-no-files-found: error

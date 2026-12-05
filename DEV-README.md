@@ -331,7 +331,11 @@ release tag to GitHub.
 The CI workflow (`.github/workflows/ci.yml`) runs on every push to `main` and
 every pull request: all the pre-commit hooks (failing on any change a hook would
 make), `task metrics:complexity`, and the tests under every Python in
-`.python-versions` with the coverage floor.
+`.python-versions` with the coverage floor. After it passes on `main`, the
+coverage badge workflow (`.github/workflows/coverage-badge.yml`) writes the
+measured coverage to `coverage.json` on the `badges` branch, which the README's
+coverage badge reads. That branch holds only this file and is force-pushed on
+each update.
 
 The tag runs the release workflow (`.github/workflows/release.yml`). It runs the
 CI workflow on the tagged commit, checks that the tag matches the project
