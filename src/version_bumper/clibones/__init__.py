@@ -7,7 +7,7 @@
 
 This application used [cookiecutter-clibones](https://github.com/royw/cookiecutter-clibones), a CLI application
 framework based on the argparse standard library with loguru logging.
-[Poetry](https://python-poetry.org/) and [Task](https://taskfile.dev/) are used for project
+[uv](https://docs.astral.sh/uv/) and [Task](https://taskfile.dev/) are used for project
 management.
 
 ## Architecture
@@ -21,7 +21,7 @@ In `__main.py__` there several TODOs that you will need to visit and clear.
 The application may be run with any of the following:
 
   * `python3 -m clibones --help`
-  * `poetry run python3 -m clibones --help`
+  * `uv run python3 -m clibones --help`
   * `task main --help`
 
 So in general, for each command line argument you ought to:

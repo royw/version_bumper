@@ -21,6 +21,11 @@ and this project adheres to
 - Removed the unused `sphinx` optional dependencies (furo, myst-parser,
   sphinx, sphinx-autodoc-typehints, sphinx-copybutton) and the matching
   Poetry group; documentation is built solely with Zensical.
+- Removed Poetry from the development setup: the `[tool.poetry]` tables in
+  `pyproject.toml`, the `check-pyproject` task, pre-commit hook and dev
+  dependency, the `poetry` option in `scripts/swap_build_system.py`, and
+  `poetry.lock.license`. `version_bumper` itself still reads and updates
+  `tool.poetry.version` in other projects.
 
 ### Fixed
 

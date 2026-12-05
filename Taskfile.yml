@@ -90,7 +90,6 @@ tasks:
       - task: format
       - task: lint
       - task: metrics:complexity
-      - task: check-pyproject
       - task: test:parallel
 
   build:
@@ -199,18 +198,10 @@ tasks:
       - rm -f requirements/requirements*.txt
       - rm -f requirements/requirements*.txt.license
       - rm -f reuse.spdx
-      - rm -f poetry.lock
       - rm -f uv.lock
     silent: true
 
   # === Project-specific checks ===
-
-  check-pyproject:
-    desc:
-      Check the consistency between project and tool.poetry in the
-      pyproject.toml file.
-    cmds:
-      - uv run python3 -m check_pyproject --loglevel INFO
 
   check-licenses:
     desc: Check that all dependency licenses are acceptable for this project.
@@ -245,12 +236,6 @@ tasks:
       - sed --in-place=.bak '/export SKIP=.*$/d' .git/hooks/pre-commit
       - sed --in-place=.bak "/# start templated/a\export SKIP='reuse'"
         .git/hooks/pre-commit
-
-  pre-commit:
-    desc: Must pass before allowing version control commit.
-    # called from the "pre-commit" hook and the "task make"
-    cmds:
-      - task: check-pyproject
 
   execute-pre-commit:
     # [private] internal task for running the pre-commit utility directly and conditionally skipping reuse hook

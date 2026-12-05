@@ -27,7 +27,6 @@ can hope for is preparing you for the start of this voyage! ;-)
     - [Summary](#summary)
   - [Under the hood](#under-the-hood)
     - [Top level tables](#top-level-tables)
-    - [check_pyproject](#check_pyproject)
     - [virtual environments](#virtual-environments)
     - [src/ layout](#src-layout)
     - [testing](#testing)
@@ -80,10 +79,10 @@ the [Python Packaging Authority](https://www.pypa.io) (PyPA).
 
 This project uses [uv](https://docs.astral.sh/uv/) exclusively: it manages the
 virtual environment and dependencies while hatchling remains the PEP 517 build
-backend. The `[tool.poetry]` table remains in `pyproject.toml` because
-`version_bumper` manages `tool.poetry.version` in addition to
-`project.version` — keeping both metadata blocks in sync is the tool's whole
-purpose, so it dogfoods on its own pyproject.toml.
+backend. All metadata and dependencies live in the standard `[project]` table;
+there is no `[tool.poetry]` table. `version_bumper` still updates
+`tool.poetry.version` in other projects' `pyproject.toml` files when that key
+exists.
 
 One more detail, I'm very much old school (ok, before python existed). The
 proper way to build a project is:
@@ -188,7 +187,6 @@ Let's start with just running task:
 task: Available tasks for this project:
 * build:              Build distribution packages
 * check:              Run all code quality checks
-* check-pyproject:    Check the consistency between project and tool.poetry in the pyproject.toml file.
 * make:               Complete build pipeline - run all checks, build, and show version
 * run:                Run the application module
 * ...
@@ -255,7 +253,7 @@ Real quick
 
 - `env:check` verifies the required tools are installed.
 - `check` runs the quality gate: emoji fix, `format`, `lint`,
-  `metrics:complexity`, `check-pyproject`, and `test:parallel`.
+  `metrics:complexity`, and `test:parallel`.
 - `execute-pre-commit` this is the task that pre-commit calls, so doing here too
   reduces blocked commits...
 - `build` runs `uv build` to create the wheel and sdist in `dist/`.
@@ -269,9 +267,6 @@ Real quick
   `task docs:serve` or `task docs`.
 - `version:current` prints the version from pyproject.toml. To smoke-test the
   installed program itself, run `task main -- --version`.
-
-Currently `execute-pre-commit` just calls `check-pyproject` via the `pre-commit`
-task.
 
 The `docs` namespace wraps Zensical:
 
@@ -312,7 +307,7 @@ requests>=2.32.3
 ```
 
 The output is a version specifier that can be copied into
-`project.dependencies`. Not as nice as poetry's `add` command.
+`project.dependencies`, or use `uv add` to add a dependency directly.
 
 The `test` namespace runs pytest:
 
@@ -351,14 +346,14 @@ requests>=2.32.3
 Note the output is a version specifier all ready to be copied into
 pyproject.toml.
 
-Manually edit the `pyproject.toml` file and add the dependency to both [project]
-and [tool.poetry] dependency tables. Then running
+Either run `uv add <package>` (add `--optional dev` for a dev dependency) or
+manually edit `pyproject.toml` and run `uv lock`. Then run
 
 ```console
 task make
 ```
 
-Will show any version specifier mismatches, courtesy of `check_pyproject`.
+to make sure everything still passes.
 
 ### Summary
 
@@ -403,37 +398,11 @@ The `build-system` specifies which build backend is in use by the project.
 different PEP 517 backend.
 
 The `project` contains the project metadata and dependencies that are used by
-pretty much all tools except poetry which keeps the metadata in `tools.poetry`
-(current plans are for poetry version 2 to switch to using the `project` table -
-fingers crossed).
+the build backend, uv, and the other tools.
 
 And the `tool` table contains everything else. The naming convention is
 `tool.{name}` where name is the tool/utility name (ex: `tool.ruff` for the ruff
 tool's configuration).
-
-### check_pyproject
-
-A lot of the `tool.poetry` is now duplicated in the current `project` table
-(giving poetry due credit, when poetry was created, these fields were not
-defined in the project table, and therefore poetry correctly used `tool.poetry`
-table). As of today, we have to deal with the pain of duplicated data in
-`pyproject.toml`.
-
-The `check_pyproject` utility checks that duplicated fields in `project` and
-`tool.poetry` tables have equivalent values. Equivalent is used intentionally
-here as, for example, `project` dependencies use PEP 508 specifiers while
-poetry has their own tilde notation, which `check_pyproject` translates to
-PEP 508 for comparison purposes. There are a few leftover fields that cannot
-be compared, for example license, and are emitted as a warning to the user to
-manually verify. It runs via `task check-pyproject`, which is invoked from
-`task pre-commit` and `task make`.
-
-`check_pyproject` doesn't try to fix any problems. Its main purpose is to catch
-issues that may creep in. For example: say you add a dependency to
-`tool.poetry.group.dev.dependencies` and forget the matching
-`project.optional-dependencies.dev` entry. `check_pyproject` will point out the
-tables are out of sync, expecting you to simply copy the dependency specifier
-and paste it into the correct project table.
 
 ### virtual environments
 
@@ -555,18 +524,7 @@ going into my repo. But really dislike commits being blocked. The solution is
 for `task make` to run the pre-commit checks. So once you have a passing build,
 it really ought to be committable.
 
-The pre-commit checks are defined in `.pre-commit-config.yaml` which includes
-running `task pre-commit`.
-
-```console
-➤ task pre-commit --summary
-task: pre-commit
-
-Must pass before allowing version control commit.
-
-commands:
- - Task: check-pyproject
-```
+The pre-commit checks are defined in `.pre-commit-config.yaml`.
 
 ### uv.lock
 

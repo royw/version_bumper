@@ -427,58 +427,6 @@ wheels = [
 ]
 
 [[package]]
-name = "check-pyproject"
-version = "0.2.0"
-source = { editable = "../check_pyproject" }
-dependencies = [
-    { name = "loguru" },
-    { name = "packaging" },
-    { name = "pathvalidate" },
-    { name = "tomlkit" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "blacken-docs", marker = "extra == 'dev'", specifier = ">=1.20.0,<2.0.0" },
-    { name = "build", marker = "extra == 'dev'", specifier = ">=1.6.1,<2.0.0" },
-    { name = "complexipy", marker = "extra == 'metrics'", specifier = ">=9.0.0,<10.0.0" },
-    { name = "coverage", extras = ["toml"], marker = "extra == 'test'", specifier = ">=7.17.3,<8.0.0" },
-    { name = "deadcode", marker = "extra == 'dev'", specifier = ">=2.6.3,<3.0.0" },
-    { name = "fawltydeps", marker = "extra == 'dev'", specifier = ">=0.20.0,<0.21.0" },
-    { name = "flict", marker = "extra == 'dev'", specifier = ">=1.3.0,<2.0.0" },
-    { name = "furo", marker = "extra == 'sphinx'", specifier = ">=2025.12.19,<2026.0.0" },
-    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.1,<0.29.0" },
-    { name = "loguru", specifier = ">=0.8.0,<0.9.0" },
-    { name = "mkdocstrings-python", marker = "extra == 'docs'", specifier = ">=2.0.11,<3.0.0" },
-    { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4.1,<3.0.0" },
-    { name = "myst-parser", marker = "extra == 'sphinx'", specifier = ">=5.2.0,<6.0.0" },
-    { name = "packaging", specifier = ">=26.3.0,<27.0.0" },
-    { name = "pathvalidate", specifier = ">=3.3.1,<4.0.0" },
-    { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.7.0,<5.0.0" },
-    { name = "pylint", marker = "extra == 'dev'", specifier = ">=4.1.4,<5.0.0" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=9.2.0,<10.0.0" },
-    { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=7.1.0,<8.0.0" },
-    { name = "pytest-timeout", marker = "extra == 'test'", specifier = ">=2.4.0,<3.0.0" },
-    { name = "pytest-xdist", extras = ["psutil"], marker = "extra == 'test'", specifier = ">=3.8.0,<4.0.0" },
-    { name = "pyupgrade", marker = "extra == 'dev'", specifier = ">=3.22.0,<4.0.0" },
-    { name = "radon", marker = "extra == 'metrics'", specifier = ">=6.0.1,<7.0.0" },
-    { name = "reuse", marker = "extra == 'dev'", specifier = ">=6.3.0,<7.0.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.5,<0.18.0" },
-    { name = "shellcheck-py", marker = "extra == 'dev'", specifier = ">=0.11.0.1,<0.12.0" },
-    { name = "sphinx", marker = "extra == 'sphinx'", specifier = ">=9.0.4,<10.0.0" },
-    { name = "sphinx-autodoc-typehints", marker = "extra == 'sphinx'", specifier = ">=3.6.1,<4.0.0" },
-    { name = "sphinx-copybutton", marker = "extra == 'sphinx'", specifier = ">=0.5.2,<0.6.0" },
-    { name = "toml-cli", marker = "extra == 'dev'", specifier = ">=0.8.2,<0.9.0" },
-    { name = "tomlkit", specifier = ">=0.15.2,<0.16.0" },
-    { name = "tox", marker = "extra == 'test'", specifier = ">=4.67.13,<5.0.0" },
-    { name = "twine", marker = "extra == 'dev'", specifier = ">=7.0.0,<8.0.0" },
-    { name = "validate-pyproject", marker = "extra == 'dev'", specifier = ">=0.27.0,<0.28.0" },
-    { name = "version-bumper", marker = "extra == 'dev'", specifier = ">=0.1.3,<0.2.0" },
-    { name = "zensical", marker = "extra == 'docs'", specifier = ">=0.1.1,<0.2.0" },
-]
-provides-extras = ["dev", "test", "docs", "metrics", "sphinx"]
-
-[[package]]
 name = "click"
 version = "8.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -3025,7 +2973,6 @@ dependencies = [
 dev = [
     { name = "blacken-docs" },
     { name = "build" },
-    { name = "check-pyproject" },
     { name = "deadcode" },
     { name = "fawltydeps" },
     { name = "flict" },
@@ -3065,7 +3012,6 @@ test = [
 requires-dist = [
     { name = "blacken-docs", marker = "extra == 'dev'", specifier = ">=1.18.0,<2.0.0" },
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.2.1,<2.0.0" },
-    { name = "check-pyproject", marker = "extra == 'dev'", editable = "../check_pyproject" },
     { name = "complexipy", marker = "extra == 'metrics'", specifier = ">=9.0.0,<10.0.0" },
     { name = "coverage", extras = ["toml"], marker = "extra == 'test'", specifier = ">=7.5.4,<8.0.0" },
     { name = "deadcode", marker = "extra == 'dev'", specifier = ">=2.6.3,<3.0.0" },

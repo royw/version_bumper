@@ -7,7 +7,7 @@ Simple script to swap build systems in pyproject.toml.
 
 Usage:
 
-    python swap_build_system.py [hatch|poetry|setuptool]
+    python swap_build_system.py [hatch|setuptools]
 
 will change the build system in pyproject.toml to:
 
@@ -31,10 +31,6 @@ SUPPORTED_BUILD_SYSTEMS = {
     "hatch": {
         "requires": ["hatchling", "hatch-vcs"],
         "build-backend": "hatchling.build",
-    },
-    "poetry": {
-        "requires": ["poetry-core>=1.0.0"],
-        "build-backend": "poetry.core.masonry.api",
     },
     "setuptools": {
         "requires": [

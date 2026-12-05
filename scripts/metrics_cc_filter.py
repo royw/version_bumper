@@ -9,7 +9,7 @@ Combine file name with method for all functions/methods with complex complexity 
 
 Usage:
 
-    poetry run -- radon cc --show-complexity --min=A src/ --json | scripts/metrics_cc_filter.py
+    uv run -- radon cc --show-complexity --min=A src/ --json | scripts/metrics_cc_filter.py
 
 """
 
