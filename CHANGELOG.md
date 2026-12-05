@@ -16,6 +16,9 @@ and this project adheres to
 
 ### Added
 
+- `py.typed` marker (PEP 561) and the `Typing :: Typed` classifier, so type
+  checkers use version_bumper's type hints instead of treating it as untyped.
+
 ### Changed
 
 - Python 3.13 and 3.14 are tested (`.python-versions`, tox) and listed in
