@@ -86,15 +86,11 @@ tasks:
       - task: :make
       - echo "✅ All tests passed!"
       - echo "📝 Preparing CHANGELOG for release..."
-      - |
-        TODAY=$(date +%Y-%m-%d)
-
-        # Move [Unreleased] content to new version section
-        # Add empty [Unreleased] section for future development
-        sed -i.bak "s/## \[Unreleased\]/## [Unreleased]\n\n### Added\n\n### Changed\n\n### Fixed\n\n## [{{.NEW_VERSION}}] - $TODAY/" CHANGELOG.md
-
-        rm CHANGELOG.md.bak
-        echo "✅ CHANGELOG.md prepared for v{{.NEW_VERSION}}"
+      # Move the [Unreleased] entries to a new version section, dropping empty
+      # headings, and start a new [Unreleased] section for future development
+      - python taskfiles/helpers/task-release-helper.py prepare-changelog
+        "{{.NEW_VERSION}}" "$(date +%Y-%m-%d)"
+      - echo "✅ CHANGELOG.md prepared for v{{.NEW_VERSION}}"
       - echo "📝 Committing release preparation..."
       - |
         git add pyproject.toml CHANGELOG.md

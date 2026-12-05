@@ -18,18 +18,19 @@ and this project adheres to
 
 ### Changed
 
+- `task release` leaves out the empty Added, Changed or Fixed headings when
+  it moves the Unreleased entries into the new version's section, so they no
+  longer appear in the changelog or the GitHub release notes. The empty
+  headings in the 0.3.2 and 0.3.3 sections are removed.
+
 ### Fixed
 
 ## [0.3.3] - 2026-12-05
-
-### Added
 
 ### Changed
 
 - The PyPI project links are Homepage, Documentation, Changelog and Issues,
   replacing three links that all pointed to the GitHub repository.
-
-### Fixed
 
 ## [0.3.2] - 2026-12-05
 
@@ -50,8 +51,6 @@ and this project adheres to
   the complexity limit, and the tests under every supported Python with the
   coverage floor. The release workflow runs it on the tagged commit before
   publishing.
-
-### Changed
 
 ### Fixed
 
