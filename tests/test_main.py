@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import tempfile
 from collections.abc import Generator
@@ -597,3 +598,41 @@ def test_malformed_pyproject_exits_cleanly(tmp_path: Path) -> None:
     path = tmp_path / "pyproject.toml"
     path.write_text("[project]\nversion = 1\n")
     assert main(["bump", "patch", "--pyproject", str(path)]) == 1
+
+
+@pytest.mark.parametrize(
+    ("command", "expected_version"),
+    [
+        (["bump", "minor"], "0.2.0"),
+        (["set", "rc", "4"], "0.1.1rc4.post1.dev2+foo0123"),
+        (["release"], "0.1.1"),
+        (["version", "2.0"], "2.0"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("output_flags", "template"),
+    [([], "version: {}\n"), (["--json"], '{{"version": "{}"}}\n'), (["--text"], "{}\n")],
+    ids=["default", "json", "text"],
+)
+def test_command_output_formats(
+    capsys: CaptureFixture[Any], command: list[str], expected_version: str, output_flags: list[str], template: str
+) -> None:
+    """Every changing command honors --json and --text, not just get."""
+    with unique_pyproject_toml(version_str=STARTING_VERSION_STR) as pyproject_filename:
+        capsys.readouterr()
+        assert main([*command, *output_flags, "--pyproject", pyproject_filename]) == 0
+        assert capsys.readouterr().out == template.format(expected_version)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+def test_unwritable_directory_exits_cleanly(tmp_path: Path, capsys: CaptureFixture[Any]) -> None:
+    """A pyproject.toml that cannot be saved is an error message and exit 1, not a traceback."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nversion = "1.0"\n')
+    tmp_path.chmod(0o555)
+    try:
+        assert main(["bump", "minor", "--pyproject", str(path)]) == 1
+    finally:
+        tmp_path.chmod(0o755)
+    assert f'Unable to save "{path}" - Permission denied.' in capsys.readouterr().out
+    assert path.read_text() == '[project]\nversion = "1.0"\n'

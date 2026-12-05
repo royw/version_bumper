@@ -7,6 +7,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -154,3 +155,32 @@ def test_save_into_non_table_raises(tmp_path: Path) -> None:
         PyProject.save_version(
             pyproject_toml_path=path, key_dot_notation_list=["project.version"], version=Version("1")
         )
+
+
+def test_save_changes_only_the_version_lines(tmp_path: Path) -> None:
+    """Everything except the version values (comments, ordering, formatting) is preserved."""
+    path = tmp_path / "pyproject.toml"
+    shutil.copy(tests_dir / "good_pyproject.toml", path)
+    original = path.read_text()
+    keys = ["project.version", "tool.poetry.version"]
+    old_version = PyProject.load_version(pyproject_toml_path=path, key_dot_notation_list=keys)[0]
+
+    PyProject.save_version(pyproject_toml_path=path, key_dot_notation_list=keys, version=Version("9.8.7"))
+
+    assert original.count(f'version = "{old_version}"') == 2
+    assert path.read_text() == original.replace(f'version = "{old_version}"', 'version = "9.8.7"')
+
+
+def test_save_failure_leaves_file_and_no_temp_file(tmp_path: Path) -> None:
+    """A failed write reports the pyproject.toml path, leaves it unchanged, and removes the temp file."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nversion = "1.0"\n')
+    with (
+        mock.patch("version_bumper.pyproject.shutil.copymode", side_effect=OSError(5, "Input/output error")),
+        pytest.raises(OSError, match=r'Unable to save ".*pyproject\.toml" - Input/output error'),
+    ):
+        PyProject.save_version(
+            pyproject_toml_path=path, key_dot_notation_list=["project.version"], version=Version("2")
+        )
+    assert path.read_text() == '[project]\nversion = "1.0"\n'
+    assert [p.name for p in tmp_path.iterdir()] == ["pyproject.toml"]

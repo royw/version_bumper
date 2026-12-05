@@ -113,3 +113,7 @@ class PyProject:
         except FileNotFoundError as ex:
             errmsg = f'Unable to open "{pyproject_toml_path}" for saving - File not found.'
             raise FileNotFoundError(errmsg) from ex
+        except OSError as ex:
+            # ex may name the temporary file, so report the pyproject.toml file instead
+            errmsg = f'Unable to save "{pyproject_toml_path}" - {ex.strerror or ex}.'
+            raise OSError(errmsg) from ex

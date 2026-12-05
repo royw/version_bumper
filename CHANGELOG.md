@@ -38,6 +38,9 @@ and this project adheres to
 
 ### Fixed
 
+- A `pyproject.toml` that cannot be read or written (for example in a
+  read-only directory) is reported as an error naming the file instead of a
+  `PermissionError` traceback.
 - `scripts/dev-metrics.py` test-type filtering: the test file and test SLOC
   counts searched the whole tests directory instead of the selected test type
   subdirectories (so non-type directories such as `tests/helpers/` were

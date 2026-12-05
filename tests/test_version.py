@@ -4,7 +4,11 @@
 
 from __future__ import annotations
 
+import itertools
+from collections.abc import Callable
+
 import pytest
+from packaging.version import Version as PackagingVersion
 
 from version_bumper.version import Version
 
@@ -389,3 +393,31 @@ def test_set_invalid_part() -> None:
 def test_set_integer_part_rejects_non_integer(value: str) -> None:
     with pytest.raises(ValueError, match=r"The major part must be a non-negative integer"):
         Version("1.2").set(part="major", value=value)
+
+
+# Differential test: normalization must match the reference implementation (packaging) on every
+# combination of epoch, release, pre, post, dev, and local spellings and separators.
+_EPOCHS = ("", "1!", "10!")
+_RELEASES = ("0", "1", "1.0", "1.2.3", "1.2.3.4", "01.02", "2012.15")
+_PRES = ("", "a", "a1", "b2", "rc0", "c3", "alpha4", "beta5", "pre6", "preview7", ".a1", "-rc.2", "_b_3", "RC1")
+_POSTS = ("", ".post1", ".post", "-1", "post2", "-post.3", ".r4", ".rev5")
+_DEVS = ("", ".dev", "dev1", ".dev2", "-dev_3")
+_LOCALS = ("", "+abc", "+abc.5", "+ubuntu-1", "+A_b.0")
+
+
+def _normalized(parse: Callable[[str], object], version_str: str) -> str | None:
+    """str() of the parsed version, or None if the parser rejects it."""
+    try:
+        return str(parse(version_str))
+    except ValueError:  # packaging's InvalidVersion is a ValueError
+        return None
+
+
+def test_normalization_matches_packaging() -> None:
+    combinations = ("".join(parts) for parts in itertools.product(_EPOCHS, _RELEASES, _PRES, _POSTS, _DEVS, _LOCALS))
+    mismatches = [
+        (s, expected, actual)
+        for s in combinations
+        if (expected := _normalized(PackagingVersion, s)) != (actual := _normalized(Version, s))
+    ]
+    assert mismatches == []

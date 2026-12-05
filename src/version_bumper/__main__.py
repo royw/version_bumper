@@ -200,7 +200,7 @@ def main(args: list[str] | None = None) -> int:
 
         try:
             commands[settings.command](settings)
-        except (ValueError, FileNotFoundError) as ex:
+        except (ValueError, OSError) as ex:
             logger.error(ex)
             return 1
     return 0
