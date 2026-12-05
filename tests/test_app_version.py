@@ -2,6 +2,12 @@
 #
 # SPDX-License-Identifier: MIT
 
+"""
+This is a sanity check to make sure versions are working as expected.
+The definitive source of the version is project.version in pyproject.toml.
+The package's __version__ and the CLI --version output must match it.
+"""
+
 from __future__ import annotations
 
 import contextlib
@@ -14,12 +20,6 @@ from _pytest.capture import CaptureFixture
 
 import version_bumper
 from version_bumper.__main__ import main
-
-"""
-This is a sanity check to make sure versions are working as expected.
-The definitive source of the version is project.version in pyproject.toml.
-The package's __version__ and the CLI --version output must match it.
-"""
 
 
 @contextlib.contextmanager

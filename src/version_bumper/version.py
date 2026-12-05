@@ -2,6 +2,23 @@
 #
 # SPDX-License-Identifier: MIT
 
+"""
+A comparable Version object that fully conforms to the PYPA version specification in:
+https://packaging.python.org/en/latest/specifications/version-specifiers/#version-specifiers
+
+Usage example:
+
+    version = Version("1.2.2")                      # 1.2.2
+    version.bump(part="patch")                      # 1.2.3
+    version.bump(part="dev")                        # 1.2.3.dev1
+    version.bump(part="rc")                         # 1.2.3rc1
+    version.bump(part="dev")                        # 1.2.3rc1.dev1
+    version.set(part="local", value="foo0100")      # 1.2.3rc1.dev1+foo0100
+    version.bump(part="local")                      # 1.2.3rc1.dev1+foo0101
+    version.bump_release()                          # 1.2.3
+    Version("1.2.2").bump(part="minor")             # 1.3.0
+"""
+
 from __future__ import annotations
 
 import functools
@@ -10,22 +27,6 @@ from collections.abc import Sequence
 from typing import Self
 
 from packaging.version import Version as Pep440Version
-
-"""
-A comparable Version object that fully conforms to the PYPA version specification in:
-https://packaging.python.org/en/latest/specifications/version-specifiers/#version-specifiers
-
-Usage example:
-
-    version = Version('1.2.2')              # 1.2.2
-    version.bump(part="minor")              # 1.2.3
-    version.bump(part="dev")                # 1.2.3.dev1
-    version.bump(part="rc")                 # 1.2.3.rc1
-    version.bump(part="dev")                # 1.2.3.rc1.dev1
-    version.set(part="local", "foo0100")    # 1.2.3.rc1.dev1+foo0100
-    version.bump(part="local")              # 1.2.3.rc1.dev1+foo0101
-    version.bump_release()                  # 1.2.3
-"""
 
 # functools.total_ordering
 # Given a class defining one or more rich comparison ordering methods, this class decorator supplies the rest.
@@ -251,6 +252,9 @@ class Version:
             self.dev = Version.__dev_normalize(value)
             return "dev"
         # all that's left are the integer parts: epoch, major, minor, and patch
+        if not value.strip().isdecimal():
+            msg = f'The {part} part must be a non-negative integer, got "{value}"'
+            raise ValueError(msg)
         setattr(self, part, int(value))
         return part
 

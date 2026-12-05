@@ -383,3 +383,9 @@ def test_set_invalid_part() -> None:
     ver = Version("1.2.3")
     ver.set(part="foo", value="4")  # can't set unsupported part
     assert str(ver) == "1.2.3"
+
+
+@pytest.mark.parametrize("value", ["", "x", "-1", "1.5"])
+def test_set_integer_part_rejects_non_integer(value: str) -> None:
+    with pytest.raises(ValueError, match=r"The major part must be a non-negative integer"):
+        Version("1.2").set(part="major", value=value)

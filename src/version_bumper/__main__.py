@@ -3,17 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 """
-This is a sample Python CLI script.  Set up command line arguments in a class derived from ApplicationSettings.
-
-You need to update the following class variables in Settings class to match your needs:
-
-* project_name
-* project_package
-* project_description
-
-and then add any arguments to Settings.add_arguments() and Settings.validate_arguments() methods.
-
-Finally, add your application into the main() method.
+Command line entry point for version_bumper: defines the get, version, bump, set, and
+release commands and dispatches to version_bumper.commands.
 """
 
 from __future__ import annotations
@@ -41,13 +32,8 @@ class Settings(ApplicationSettings):
 
     Usage::
 
-        with Settings() as settings:
-        try:
-            app.execute(settings)
-            exit(0)
-        except ArgumentError as ex:
-            error(str(ex))
-            exit(1)
+        with Settings(args=args) as settings:
+            commands[settings.command](settings)
     """
 
     __project_name: str = "Version Bumper"
@@ -103,7 +89,7 @@ class Settings(ApplicationSettings):
                 default=Path("pyproject.toml"),
                 type=Path,
                 action="store",
-                help="pyproject.toml file update the version within.",
+                help="The pyproject.toml file to read and update. (default: ./pyproject.toml)",
             )
 
         subparsers = parser.add_subparsers(dest="command")
@@ -113,17 +99,19 @@ class Settings(ApplicationSettings):
         )
         bump_parser.add_argument("part", choices=Version.PARTS, help="Bump this part of the current version")
         bump_parser.add_argument(
-            "--json", action="store_true", help='Input is JSON string containing the part name to increment, ex: "dev"'
+            "--json", action="store_true", help='Output as JSON, ex: {"version": "1.2.3rc1.dev3"}'
         )
-        bump_parser.add_argument("--text", action="store_true", help='Input is text string, ex: "1.2.3rc1-dev3"')
+        bump_parser.add_argument("--text", action="store_true", help="Output as text, ex: 1.2.3rc1.dev3")
         add_common_arguments(bump_parser)
 
         version_parser = subparsers.add_parser(
             "version", description="Set the current version in the pyproject.toml file."
         )
         version_parser.add_argument("value", nargs="?", default="", type=str, help="Set the version to this value.")
-        version_parser.add_argument("--json", action="store_true", help='Input is JSON string, ex: "1.2.3rc1-dev3"')
-        version_parser.add_argument("--text", action="store_true", help='Input is text string, ex: "1.2.3rc1-dev3"')
+        version_parser.add_argument(
+            "--json", action="store_true", help='Output as JSON, ex: {"version": "1.2.3rc1.dev3"}'
+        )
+        version_parser.add_argument("--text", action="store_true", help="Output as text, ex: 1.2.3rc1.dev3")
         version_parser.add_argument("--silent", action="store_true", help="Silence output (used for tests)")
         add_common_arguments(version_parser)
 
@@ -138,8 +126,8 @@ class Settings(ApplicationSettings):
             action="store_true",
             help="Clear the parts of the current version to the right of the part.",
         )
-        set_parser.add_argument("--json", action="store_true", help='Input is JSON dictionary, ex: "{"rc": "1"}"')
-        set_parser.add_argument("--text", action="store_true", help='Input is text, ex: "rc1"')
+        set_parser.add_argument("--json", action="store_true", help='Output as JSON, ex: {"version": "1.2.3rc1"}')
+        set_parser.add_argument("--text", action="store_true", help="Output as text, ex: 1.2.3rc1")
         add_common_arguments(set_parser)
 
         get_parser = subparsers.add_parser("get", description="Get the current version from the pyproject.toml file.")
@@ -148,15 +136,17 @@ class Settings(ApplicationSettings):
         get_parser.add_argument(
             "--all", action="store_true", help="Get both project.version and tool.poetry.version values. [Default]"
         )
-        get_parser.add_argument("--json", action="store_true", help='Output as JSON string, ex: "1.2.3rc1-dev"')
-        get_parser.add_argument("--text", action="store_true", help='Output as text string, ex: "1.2.3rc1-dev"')
+        get_parser.add_argument(
+            "--json", action="store_true", help='Output as JSON, ex: {"project.version": "1.2.3rc1.dev0"}'
+        )
+        get_parser.add_argument("--text", action="store_true", help="Output as text, one value per line")
         add_common_arguments(get_parser)
 
         release_parser = subparsers.add_parser(
             "release", description="Change version to a release version, i.e. [N!]N[.N[.N]]"
         )
-        release_parser.add_argument("--json", action="store_true", help='Output as JSON string, ex: "1.2.3"')
-        release_parser.add_argument("--text", action="store_true", help='Output as text string, ex: "1.2.3"')
+        release_parser.add_argument("--json", action="store_true", help='Output as JSON, ex: {"version": "1.2.3"}')
+        release_parser.add_argument("--text", action="store_true", help="Output as text, ex: 1.2.3")
         add_common_arguments(release_parser)
 
     def validate_arguments(self, settings: argparse.Namespace, remaining_argv: list[str]) -> list[str]:

@@ -5,8 +5,25 @@
 # NOTE: Project standard violation - no code in __init__.py files
 
 """
-Documentation that will be shown with --longhelp goes here.
-Consider using some of your README.md.
+version_bumper reads and updates the version in a pyproject.toml file, following the
+PyPA version specifiers specification (PEP 440):
+
+    [N!]N(.N)*[{a|b|rc}N][.postN][.devN][+local]
+
+project.version is always updated.  tool.poetry.version is updated too when it already
+exists, but is never created.
+
+Commands:
+
+    get                 show the version (--project, --poetry, or --all [default])
+    version VALUE       set the whole version, ex: version 1.2.3rc1
+    bump PART           increment one part and reset the parts to its right
+                        (epoch, major, minor, patch, a, b, rc, post, dev, local)
+    set PART VALUE      set one part, ex: set rc 2 (--clear-right resets the parts to its right)
+    release             drop the pre, post, dev, and local parts, ex: 1.2.3rc1 -> 1.2.3
+
+Output is human readable by default, or use --json or --text (one value per line, for scripts).
+Use --pyproject PATH to work on a file other than ./pyproject.toml.
 """
 
 from __future__ import annotations
@@ -29,4 +46,4 @@ except metadata.PackageNotFoundError:
     with pyproject_path.open() as fp:
         data = tomlkit.loads(fp.read()).value
         version = data.get("project", {}).get("version") or data.get("tool", {}).get("poetry", {}).get("version")
-        __version__ = f"{version or '0.0.0'}dev"
+        __version__ = f"{version or '0.0.0'}.dev0"

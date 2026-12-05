@@ -36,6 +36,12 @@ and this project adheres to
   padding (`foo19` → `foo20`, not `foo110`).
 - `get` exits with an error when none of the requested versions exist, instead
   of printing nothing and exiting 0.
+- `--json`/`--text` help said they controlled input; they select the output
+  format. `--longhelp` now describes the commands instead of template text.
+- `set` on an integer part (epoch, major, minor, patch) with a missing or
+  non-integer value reports a clear error instead of `invalid literal for int()`, and negative values are rejected.
+- The development-checkout fallback version is PEP 440 normal form
+  (`0.2.1.dev0` instead of `0.2.1dev`).
 - A malformed `pyproject.toml` (for example a non-table `project` or a
   non-string `version`) is reported as an error instead of a traceback.
 - Security: raised the `setuptools` dev dependency to `>=83.0.0,<85.0.0`
