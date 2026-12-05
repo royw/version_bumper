@@ -20,6 +20,12 @@ and this project adheres to
 
 ### Fixed
 
+- `task release:tag` read the default branch from `origin/HEAD`, which is not
+  set in every clone: it printed "fatal: ref refs/remotes/origin/HEAD is not
+  a symbolic ref" and ran `git push origin` with no branch. It now asks
+  origin for its default branch, and stops if it cannot get it or if the
+  current branch is not the default branch (the tag goes on the current
+  commit).
 - Upgraded `filelock` 4.2.10 → 4.3.3 in `uv.lock` for 30 advisories fixed
   in 4.3.0 and later. It is only used by the development tools (tox,
   virtualenv, pre-commit), not by the published package.

@@ -134,13 +134,26 @@ tasks:
       - Publish to PyPI automatically
     platforms: [linux, darwin]
     vars:
+      # Ask origin for its default branch: refs/remotes/origin/HEAD is only set in clones
+      # made by git clone (or after git remote set-head), so it is not reliable.
       DEFAULT_BRANCH:
-        sh:
-          git symbolic-ref refs/remotes/origin/HEAD | sed
-          's@^refs/remotes/origin/@@'
+        sh: |
+          git ls-remote --symref origin HEAD | sed -n 's@^ref: refs/heads/\(.*\)[[:space:]]HEAD$@\1@p'
+      CURRENT_BRANCH:
+        sh: git branch --show-current
       VERSION:
         sh: task version:pyproject
     cmds:
+      - |
+        if [ -z "{{.DEFAULT_BRANCH}}" ]; then
+          echo "❌ Error: could not get the default branch of origin"
+          exit 1
+        fi
+        # the tag is put on HEAD, so HEAD must be the default branch that is pushed
+        if [ "{{.CURRENT_BRANCH}}" != "{{.DEFAULT_BRANCH}}" ]; then
+          echo "❌ Error: on branch '{{.CURRENT_BRANCH}}', but releases are tagged on '{{.DEFAULT_BRANCH}}'"
+          exit 1
+        fi
       - echo "Pushing changes to {{.DEFAULT_BRANCH}}..."
       - git push origin {{.DEFAULT_BRANCH}}
       - echo "Creating tag v{{.VERSION}}..."
