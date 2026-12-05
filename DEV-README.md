@@ -328,9 +328,14 @@ and commit the change; `release:prepare` then validates the working tree,
 updates `CHANGELOG.md`, and builds the release, and `release:tag` pushes the
 release tag to GitHub.
 
-The tag runs the release workflow (`.github/workflows/release.yml`). It tests the
-tagged commit under every Python in `.python-versions`, checks that the tag
-matches the project version, builds, publishes to PyPI by trusted publishing, and
+The CI workflow (`.github/workflows/ci.yml`) runs on every push to `main` and
+every pull request: all the pre-commit hooks (failing on any change a hook would
+make), `task metrics:complexity`, and the tests under every Python in
+`.python-versions` with the coverage floor.
+
+The tag runs the release workflow (`.github/workflows/release.yml`). It runs the
+CI workflow on the tagged commit, checks that the tag matches the project
+version, builds, publishes to PyPI by trusted publishing, and
 creates the GitHub release with the version's `CHANGELOG.md` section as notes.
 For a tag pushed earlier, run it by hand from the Actions tab (Release → Run
 workflow) with the tag name. Publishing needs a one-time setup, described at the

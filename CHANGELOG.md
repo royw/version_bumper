@@ -16,6 +16,11 @@ and this project adheres to
 
 ### Added
 
+- CI workflow for pushes to `main` and pull requests: the pre-commit hooks,
+  the complexity limit, and the tests under every supported Python with the
+  coverage floor. The release workflow runs it on the tagged commit before
+  publishing.
+
 ### Changed
 
 ### Fixed

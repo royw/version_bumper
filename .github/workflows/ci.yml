@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: 2026 Roy Wright
+#
+# SPDX-License-Identifier: MIT
+
+# CI: runs on every push to main and on every pull request, and is called by the release
+# workflow to check the tagged commit before it is published.
+#   - lint: every pre-commit hook (ruff, ruff-format, mypy for each Python version,
+#     prettier, codespell, reuse, ...), failing on any change a hook would make
+#   - complexity: task metrics:complexity (no function above complexity 5)
+#   - test: the tests under every Python version in .python-versions, failing below
+#     the coverage floor in pyproject.toml
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The git ref to check out, ex: a release tag"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  REF: ${{ inputs.ref || github.sha }}
+
+jobs:
+  lint:
+    name: Lint (pre-commit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
+      - name: Install
+        run: |
+          uv sync --locked --all-extras
+          # pre-commit's python hooks run on python3.12 (default_language_version)
+          uv python install 3.12
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Run pre-commit
+        run: uv run --no-sync pre-commit run --all-files --show-diff-on-failure
+
+  complexity:
+    name: Complexity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
+      - uses: go-task/setup-task@v2
+        with:
+          repo-token: ${{ github.token }}
+      - name: Install
+        run: uv sync --locked --all-extras
+      - name: Check complexity
+        run: task metrics:complexity
+
+  python-versions:
+    name: Read .python-versions
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.read.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - id: read
+        run: |
+          versions=$(python3 -c 'import json, re, sys; print(json.dumps(re.findall(r"^\d+\.\d+", sys.stdin.read(), re.M)))' < .python-versions)
+          echo "versions=${versions}" >> "$GITHUB_OUTPUT"
+          echo "Testing with: ${versions}"
+
+  test:
+    name: Test (Python ${{ matrix.python }})
+    needs: python-versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
+      - name: Install
+        run: uv sync --locked --all-extras --python ${{ matrix.python }}
+      - name: Test (fails below the coverage floor in pyproject.toml)
+        run: uv run --no-sync pytest --cov=version_bumper

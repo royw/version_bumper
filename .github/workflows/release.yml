@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 # Release workflow: `task release:tag` pushes a vX.Y.Z tag, which runs this workflow to
-#   1. test the tagged commit under every Python version in .python-versions,
+#   1. check the tagged commit with the CI workflow (lint, complexity, and the tests
+#      under every Python version in .python-versions),
 #   2. build the wheel and sdist, checking the tag matches the project version,
 #   3. publish them to PyPI (trusted publishing, no API token),
 #   4. create the GitHub release, with the CHANGELOG section as its notes.
@@ -40,44 +41,15 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  python-versions:
-    name: Read .python-versions
-    runs-on: ubuntu-latest
-    outputs:
-      versions: ${{ steps.read.outputs.versions }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-          persist-credentials: false
-      - id: read
-        run: |
-          versions=$(python3 -c 'import json, re, sys; print(json.dumps(re.findall(r"^\d+\.\d+", sys.stdin.read(), re.M)))' < .python-versions)
-          echo "versions=${versions}" >> "$GITHUB_OUTPUT"
-          echo "Testing with: ${versions}"
-
-  test:
-    name: Test (Python ${{ matrix.python }})
-    needs: python-versions
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
-      - name: Install
-        run: uv sync --locked --all-extras --python ${{ matrix.python }}
-      - name: Test (fails below the coverage floor in pyproject.toml)
-        run: uv run --no-sync pytest --cov=version_bumper
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
 
   build:
     name: Build
-    needs: test
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
