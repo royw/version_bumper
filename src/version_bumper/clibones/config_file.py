@@ -77,11 +77,11 @@ class ConfigFile:
 
         try:
             return self.registered_formats[filepath.suffix][0](filepath)
-        except ValueError:
-            raise
         except KeyError as ex:
             errmsg = f"No config file loader found for {filepath}"
             raise ValueError(errmsg) from ex
+        # JSONDecodeError and ParseError are ValueErrors, so they must be handled here; any
+        # other ValueError raised by a loader already names the file and propagates as-is.
         except (JSONDecodeError, tomlkit.parser.ParseError, TypeError) as ex:
             errmsg = f"The config file ({filepath}) could not be loaded: {ex}"
             raise ValueError(errmsg) from ex
@@ -110,7 +110,12 @@ class ConfigFile:
         dash_config_parser = self._build_config_parser()
         parse_args, remaining_args = dash_config_parser.parse_known_args(args=args)
         self._resolve_config_filepaths(parse_args)
-        return dash_config_parser, remaining_args, self._load_defaults()
+        try:
+            defaults = self._load_defaults()
+        except ValueError as ex:
+            # a config file that cannot be loaded is a usage error, reported like other bad options
+            dash_config_parser.error(str(ex))
+        return dash_config_parser, remaining_args, defaults
 
     def _build_config_parser(self) -> argparse.ArgumentParser:
         config_parser_help = f"Configuration file (default: {self.default_config_file})"

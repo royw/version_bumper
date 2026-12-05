@@ -43,6 +43,9 @@ and this project adheres to
 
 ### Fixed
 
+- A config file that cannot be parsed (`--config FILE`, or the default
+  `~/.config/version_bumper.toml`, which is read on every run) crashed with a
+  traceback. It is now a usage error (exit 2) naming the file.
 - A config file's `pyproject_toml_path` (for example one written by
   `--save-config-as`) was ignored: the `--pyproject` default of each command
   overrode it, so `./pyproject.toml` was used instead.

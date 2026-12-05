@@ -316,3 +316,14 @@ def test_save_config_roundtrip(capsys: CaptureFixture[Any], pyproject: Path, tmp
     capsys.readouterr()
     assert main(["--config", str(config_filepath), "get", "--project", "--text"]) == 0
     assert capsys.readouterr().out == f"{STARTING_VERSION_STR}\n"
+
+
+@pytest.mark.parametrize("name", ["bad.toml", "bad.json"])
+def test_corrupt_config_file_is_a_usage_error(capsys: CaptureFixture[Any], tmp_path: Path, name: str) -> None:
+    """An unparsable --config file exits 2 with a message naming it, not a traceback."""
+    config_filepath = tmp_path / name
+    config_filepath.write_text("not = valid = toml {\n")
+    with pytest.raises(SystemExit) as e:
+        main(["--config", str(config_filepath), "get"])
+    assert e.value.code == 2
+    assert f"The config file ({config_filepath}) could not be loaded" in capsys.readouterr().err

@@ -36,7 +36,7 @@ def test_invalid_config_file_load(tmp_path: Path, extension: str) -> None:
     """Loading an invalid config file (a text file with random words) raises ValueError."""
     filepath = tmp_path / f"test_data{extension}"
     filepath.write_text("".join(f"invalid_token_{index} " for index in range(256)))
-    with pytest.raises(ValueError):  # NOQA: PT011
+    with pytest.raises(ValueError, match=r"The config file \(.*test_data.*\) could not be loaded"):
         ConfigFile().load(filepath=filepath)
 
 
