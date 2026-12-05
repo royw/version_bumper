@@ -18,13 +18,17 @@ and this project adheres to
 
 ### Changed
 
+### Fixed
+
+## [0.3.4] - 2026-12-05
+
+### Changed
+
 - `task release` leaves out the empty Added, Changed or Fixed headings when
   it moves the Unreleased entries into the new version's section, so they no
   longer appear in the changelog or the GitHub release notes. The empty
   headings in the 0.3.1, 0.3.2 and 0.3.3 sections, and in those releases'
   GitHub release notes, are removed.
-
-### Fixed
 
 ## [0.3.3] - 2026-12-05
 
