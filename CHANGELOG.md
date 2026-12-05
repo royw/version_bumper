@@ -20,6 +20,10 @@ and this project adheres to
 
 ### Fixed
 
+- Upgraded `filelock` 4.2.10 → 4.3.3 in `uv.lock` for 30 advisories fixed
+  in 4.3.0 and later. It is only used by the development tools (tox,
+  virtualenv, pre-commit), not by the published package.
+
 ## [0.3.1] - 2026-12-05
 
 ### Added
