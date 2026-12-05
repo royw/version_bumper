@@ -276,7 +276,10 @@ Real quick
 The `docs` namespace wraps Zensical:
 
 - `task docs` (or `task docs:serve`) starts the dev server with live reload
-- `task docs:build` builds the site into `site/`
+- `task docs:build` builds the site into `site/`, after `task docs:generate`
+  writes the Reports pages into the git-ignored `docs/generated/`: `tests.md`
+  (from the test docstrings) and `metrics.md` (from
+  `scripts/dev-metrics.py --markdown`)
 - `task docs:open` serves and opens the browser
 - `task docs:watch` builds then serves
 

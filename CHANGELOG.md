@@ -16,6 +16,11 @@ and this project adheres to
 
 ### Added
 
+- The docs site has a Reports section with the generated Metrics and Tests
+  pages. `scripts/dev-metrics.py --markdown FILE` writes the metrics report as
+  markdown, and `task docs:generate` uses it for
+  `docs/generated/metrics.md`. The Tests page was already generated but not
+  linked.
 - CI builds the docs (`task docs:build`, zensical `--strict`), failing on
   any warning such as a broken link.
 - README coverage badge showing the coverage measured by CI on `main`.

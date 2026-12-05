@@ -24,8 +24,9 @@ import sys
 import tomllib
 from argparse import Namespace
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -996,13 +997,7 @@ def report_summary(metrics: ProjectMetrics) -> None:
     """Display summary statistics."""
     output_section_header("=== Summary ===")
 
-    total_tests = (
-        metrics.tests.unit_tests
-        + metrics.tests.functional_tests
-        + metrics.tests.integration_tests
-        + metrics.tests.e2e_tests
-        + metrics.tests.regression_tests
-    )
+    total_tests = _total_tests(metrics.tests)
 
     output(
         f"  Source files: {metrics.source.total_files} | "
@@ -1024,6 +1019,11 @@ def report_summary(metrics: ProjectMetrics) -> None:
     output("")
 
 
+def _total_tests(metrics: TestMetrics) -> int:
+    """The number of tests of every type."""
+    return sum(getattr(metrics, attr_name) for _label, attr_name in _TEST_BREAKDOWN_LABELS)
+
+
 def generate_report(metrics: ProjectMetrics) -> None:
     """Generate and display the complete metrics report."""
     output_section_header("=== Project Metrics Summary ===")
@@ -1035,6 +1035,150 @@ def generate_report(metrics: ProjectMetrics) -> None:
     report_complexity_metrics(metrics.complexity)
     report_coverage_metrics(metrics.coverage)
     report_summary(metrics)
+
+
+# ============================================================================
+# MARKDOWN REPORT (--markdown FILE, used for docs/generated/metrics.md)
+# ============================================================================
+
+
+def _md_table(headers: tuple[str, ...], rows: Sequence[tuple[object, ...]]) -> list[str]:
+    """A markdown table, or a note when there are no rows."""
+    if not rows:
+        return ["_None._", ""]
+    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
+    lines.extend("| " + " | ".join(str(cell) for cell in row) + " |" for row in rows)
+    return [*lines, ""]
+
+
+def _md_summary(metrics: ProjectMetrics) -> list[str]:
+    """The summary section: the headline numbers."""
+    total_tests = _total_tests(metrics.tests)
+    paths = metrics.complexity.total_paths
+    rows: list[tuple[object, ...]] = [
+        ("Source files", metrics.source.total_files),
+        ("Test files", metrics.tests.total_test_files),
+        ("Test functions", total_tests),
+        ("Code paths", paths or "N/A"),
+        ("Test/path ratio", f"{total_tests / paths:.2f}" if paths else "N/A"),
+        ("Coverage", metrics.coverage.overall_coverage),
+    ]
+    return ["## Summary", "", *_md_table(("Metric", "Value"), rows)]
+
+
+def _md_source(metrics: SourceMetrics) -> list[str]:
+    """The source code section."""
+    rows: list[tuple[object, ...]] = [
+        ("Files", metrics.total_files),
+        ("Total SLOC", metrics.total_sloc),
+        ("Maximum lines in a file", metrics.max_lines),
+        ("Average lines per file", metrics.avg_lines),
+        ("Average code paths per file", f"{metrics.avg_code_paths:.1f}"),
+        ("Maximum code paths in a file", metrics.max_code_paths),
+        ("Code duplication score", metrics.duplication_score),
+    ]
+    imports = [(f"`{filepath}`", count) for filepath, count in metrics.top_imports]
+    return [
+        "## Source code",
+        "",
+        *_md_table(("Metric", "Value"), rows),
+        "### Files with the most imports",
+        "",
+        *_md_table(("File", "Imports"), imports),
+    ]
+
+
+def _md_complexity(metrics: ProjectMetrics) -> list[str]:
+    """The cyclomatic complexity section, with any functions excluded from the checks."""
+    complexity = metrics.complexity
+    files = [(f"`{filepath}`", max_cc) for filepath, max_cc in complexity.top5_complex]
+    lines = [
+        "## Cyclomatic complexity",
+        "",
+        f"Files with a function of complexity above 5: {complexity.files_high_cc}",
+        "",
+        "### Most complex files",
+        "",
+        *_md_table(("File", "Highest function complexity"), files),
+    ]
+    excluded = metrics.source.complexity_exclusions
+    if excluded:
+        lines += ["### Functions excluded from complexity checks", "", *[f"- `{func}`" for func in excluded], ""]
+    return lines
+
+
+def _md_tests(metrics: TestMetrics) -> list[str]:
+    """The test code section."""
+    breakdown = [(label, count) for label, attr in _TEST_BREAKDOWN_LABELS if (count := getattr(metrics, attr)) > 0]
+    untested = [(f"`{filepath}`", sloc) for filepath, sloc in metrics.untested_files]
+    return [
+        "## Tests",
+        "",
+        f"Test files: {metrics.total_test_files}, total SLOC: {metrics.total_sloc}",
+        "",
+        *_md_table(("Type", "Test functions"), breakdown),
+        "### Source files (SLOC > 20) without tests",
+        "",
+        *_md_table(("File", "SLOC"), untested),
+    ]
+
+
+def _md_coverage(metrics: CoverageMetrics) -> list[str]:
+    """The coverage section."""
+    distribution = [
+        (range_key, metrics.coverage_distribution[range_key], metrics.coverage_sloc_distribution.get(range_key, 0))
+        for range_key in _COVERAGE_RANGE_ORDER
+        if range_key in metrics.coverage_distribution
+    ]
+    results = [metrics.test_results, ""] if metrics.test_results else []
+    return [
+        "## Coverage",
+        "",
+        *results,
+        f"Overall coverage: {metrics.overall_coverage}",
+        "",
+        *_md_table(("Coverage", "Files", "SLOC"), distribution),
+    ]
+
+
+def _md_risk(metrics: RiskMetrics) -> list[str]:
+    """The risk section: files combining high complexity and low coverage."""
+    rows = [
+        (f"`{filepath}`", complexity, f"{coverage:.1f}%", f"{risk_score:.1f}", sloc)
+        for filepath, complexity, coverage, risk_score, sloc in metrics.high_risk_files
+    ]
+    return [
+        "## Highest risk files",
+        "",
+        "Files combining high complexity with low coverage.",
+        "",
+        *_md_table(("File", "Complexity", "Coverage", "Risk", "SLOC"), rows),
+    ]
+
+
+def markdown_report(metrics: ProjectMetrics) -> str:
+    """The complete metrics report as a markdown page."""
+    timestamp = datetime.now(tz=UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    lines = [
+        "# Project Metrics",
+        "",
+        f"> **Auto-generated** on {timestamp} by `scripts/dev-metrics.py`",
+        "",
+        *_md_summary(metrics),
+        *_md_source(metrics.source),
+        *_md_complexity(metrics),
+        *_md_tests(metrics.tests),
+        *_md_coverage(metrics.coverage),
+        *_md_risk(metrics.risk),
+    ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_markdown_report(metrics: ProjectMetrics, markdown_path: Path) -> None:
+    """Write the markdown report, creating its directory if needed."""
+    markdown_path.parent.mkdir(parents=True, exist_ok=True)
+    markdown_path.write_text(markdown_report(metrics), encoding="utf-8")
+    output(f"{Colors.GREEN}Markdown report written to {markdown_path}{Colors.NC}")
 
 
 # ============================================================================
@@ -1151,11 +1295,11 @@ def as_paths(value: str | list[str] | None) -> list[Path]:
     return [Path(p) for p in value]
 
 
-def parse_arguments() -> tuple[MetricsConfig, bool, bool]:
+def parse_arguments() -> tuple[MetricsConfig, bool, bool, Path | None]:
     """Parse command line arguments and load configuration.
 
     Returns:
-        Tuple of (config, show_config_only)
+        Tuple of (config, show_config_only, persist, markdown_path)
     """
     args = _build_parser().parse_args()
 
@@ -1165,7 +1309,7 @@ def parse_arguments() -> tuple[MetricsConfig, bool, bool]:
     # Apply configuration priority: CLI args > pyproject.toml > defaults
     config = _resolve_config(args, pyproject_config)
 
-    return config, args.show, args.persist
+    return config, args.show, args.persist, args.markdown
 
 
 def _cli_paths(values: list[str]) -> list[Path]:
@@ -1284,6 +1428,12 @@ def _build_parser() -> ArgumentParser:
         action="store_true",
         help="Save the resolved configuration to pyproject.toml [tool.dev-metrics] section",
     )
+    parser.add_argument(
+        "--markdown",
+        type=Path,
+        metavar="FILE",
+        help="Also write the report as markdown to FILE (ex: docs/generated/metrics.md)",
+    )
     parser.add_argument("-h", "--help", action="help", help="Display this help message")
     paths_group.add_argument(
         "--src",
@@ -1383,7 +1533,7 @@ def show_config(config: MetricsConfig) -> None:
 def main() -> None:
     """Main entry point for metrics script."""
     # Load configuration
-    config, show_only, persist = parse_arguments()
+    config, show_only, persist, markdown_path = parse_arguments()
 
     # If --persist flag is set, save resolved configuration to pyproject.toml
     if persist:
@@ -1400,6 +1550,8 @@ def main() -> None:
 
     # Phase 2: Generate report
     generate_report(metrics)
+    if markdown_path:
+        write_markdown_report(metrics, markdown_path)
 
 
 if __name__ == "__main__":

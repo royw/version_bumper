@@ -14,10 +14,10 @@ import sys
 from pathlib import Path
 
 
-def _run_in_project_env(script: Path) -> int:
+def _run_in_project_env(script: Path, *args: str) -> int:
     """Run a script with the project's Python, so the tools it runs (pytest, radon, pylint)
     are the project's: helpers themselves run on whatever python is on the PATH."""
-    proc = subprocess.run(["uv", "run", "python", str(script)], check=False)
+    proc = subprocess.run(["uv", "run", "python", str(script), *args], check=False)
     return proc.returncode
 
 
@@ -71,7 +71,7 @@ def cmd_generate_metrics(path: str) -> int:
         sys.stdout.write("WARNING: scripts/dev-metrics.py not found, skipping metrics generation\n")
         return 0
 
-    return _run_in_project_env(script)
+    return _run_in_project_env(script, "--markdown", "docs/generated/metrics.md")
 
 
 def cmd_rm_rf(path: str) -> int:
