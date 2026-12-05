@@ -19,7 +19,7 @@ name = "version_bumper"
 # TOML type: string
 # The version of the project, as defined in the Version specifier specification.
 # Users SHOULD prefer to specify already-normalized versions
-version = "0.3.0"
+version = "0.3.1"
 
 # TOML type: string
 # The summary description of the project in one line. Tools MAY error if this includes multiple lines.
