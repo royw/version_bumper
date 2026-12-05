@@ -283,6 +283,17 @@ The `docs` namespace wraps Zensical:
 - `task docs:open` serves and opens the browser
 - `task docs:watch` builds then serves
 
+The `floorplan` namespace works with the floorplan Claude Code plugin, which
+draws an interactive map of the codebase into the
+git-ignored `floorplan/`. The tasks only run where the plugin is installed;
+elsewhere they stop with a message, and no other task depends on them:
+
+- `task floorplan:create` starts Claude Code to make the map (needs `claude`)
+- `task floorplan:update` refreshes the map after code changes, without Claude;
+  it lists any new files that still need a description from Claude
+- `task floorplan` (or `task floorplan:serve`) opens the map in the browser
+- `task floorplan:stop` stops the map's background server
+
 Environment management lives in the `env` namespace:
 
 ```console

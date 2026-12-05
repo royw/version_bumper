@@ -16,6 +16,10 @@ and this project adheres to
 
 ### Added
 
+- `floorplan` tasks (`create`, `update`, `serve`, `stop`) for the floorplan
+  Claude Code plugin's codebase map. They run only where the plugin is
+  installed, and stop with a message elsewhere.
+
 ### Changed
 
 ### Fixed

@@ -11,6 +11,9 @@ includes:
   env:
     taskfile: ./taskfiles/Taskfile-env.yml
     dir: .
+  floorplan:
+    taskfile: ./taskfiles/Taskfile-floorplan.yml
+    dir: .
   format:
     taskfile: ./taskfiles/Taskfile-format.yml
     dir: .
