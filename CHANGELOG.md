@@ -16,6 +16,9 @@ and this project adheres to
 
 ### Added
 
+- The docs are published to GitHub Pages at
+  <https://royw.github.io/version_bumper/> after CI passes on `main`, and
+  the project's documentation URL points there.
 - The docs site has a Reports section with the generated Metrics and Tests
   pages. `scripts/dev-metrics.py --markdown FILE` writes the metrics report as
   markdown, and `task docs:generate` uses it for

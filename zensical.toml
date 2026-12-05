@@ -9,6 +9,7 @@
 
 [project]
 site_name = "Version Bumper"
+site_url = "https://royw.github.io/version_bumper/"
 site_author = "Roy Wright"
 copyright = "2024 by Roy Wright"
 repo_name = "version_bumper"

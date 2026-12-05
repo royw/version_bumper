@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
 
 [![CI](https://github.com/royw/version_bumper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/royw/version_bumper/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Froyw%2Fversion_bumper%2Fbadges%2Fcoverage.json)](https://github.com/royw/version_bumper/actions/workflows/coverage-badge.yml)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://royw.github.io/version_bumper/)
 [![PyPI - Version](https://img.shields.io/pypi/v/version_bumper.svg)](https://pypi.org/project/version_bumper)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/version_bumper.svg)](https://pypi.org/project/version_bumper)
 

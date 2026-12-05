@@ -341,6 +341,11 @@ measured coverage to `coverage.json` on the `badges` branch, which the README's
 coverage badge reads. That branch holds only this file and is force-pushed on
 each update.
 
+The docs workflow (`.github/workflows/docs.yml`) runs after CI passes on
+`main`: it builds the site with `task docs:build` and deploys it to GitHub Pages
+at <https://royw.github.io/version_bumper/>. Run it by hand from the Actions tab
+(Docs → Run workflow) to redeploy.
+
 The tag runs the release workflow (`.github/workflows/release.yml`). It runs the
 CI workflow on the tagged commit, checks that the tag matches the project
 version, builds, publishes to PyPI by trusted publishing, and
