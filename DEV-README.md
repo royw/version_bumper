@@ -330,7 +330,8 @@ release tag to GitHub.
 
 The CI workflow (`.github/workflows/ci.yml`) runs on every push to `main` and
 every pull request: all the pre-commit hooks (failing on any change a hook would
-make), `task metrics:complexity`, and the tests under every Python in
+make), `task metrics:complexity`, `task docs:build` (zensical in strict mode, so
+any warning such as a broken link fails it), and the tests under every Python in
 `.python-versions` with the coverage floor. After it passes on `main`, the
 coverage badge workflow (`.github/workflows/coverage-badge.yml`) writes the
 measured coverage to `coverage.json` on the `badges` branch, which the README's

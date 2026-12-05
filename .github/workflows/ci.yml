@@ -7,6 +7,8 @@
 #   - lint: every pre-commit hook (ruff, ruff-format, mypy for each Python version,
 #     prettier, codespell, reuse, ...), failing on any change a hook would make
 #   - complexity: task metrics:complexity (no function above complexity 5)
+#   - docs: task docs:build, which fails on any zensical warning (--strict), such as a
+#     broken link or a docstring cross-reference that does not resolve
 #   - test: the tests under every Python version in .python-versions, failing below
 #     the coverage floor in pyproject.toml; on main, the first version's coverage
 #     report is saved for the README's coverage badge (coverage-badge.yml)
@@ -68,6 +70,23 @@ jobs:
         run: uv sync --locked --all-extras
       - name: Check complexity
         run: task metrics:complexity
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major-version tag
+      - uses: go-task/setup-task@v2
+        with:
+          repo-token: ${{ github.token }}
+      - name: Install
+        run: uv sync --locked --all-extras
+      - name: Build the docs (zensical --strict fails on any warning)
+        run: task docs:build
 
   python-versions:
     name: Read .python-versions

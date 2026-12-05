@@ -16,6 +16,8 @@ and this project adheres to
 
 ### Added
 
+- CI builds the docs (`task docs:build`, zensical `--strict`), failing on
+  any warning such as a broken link.
 - README coverage badge showing the coverage measured by CI on `main`.
 - CI workflow for pushes to `main` and pull requests: the pre-commit hooks,
   the complexity limit, and the tests under every supported Python with the
