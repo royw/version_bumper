@@ -21,7 +21,8 @@ and this project adheres to
 - `task release` leaves out the empty Added, Changed or Fixed headings when
   it moves the Unreleased entries into the new version's section, so they no
   longer appear in the changelog or the GitHub release notes. The empty
-  headings in the 0.3.2 and 0.3.3 sections are removed.
+  headings in the 0.3.1, 0.3.2 and 0.3.3 sections, and in those releases'
+  GitHub release notes, are removed.
 
 ### Fixed
 
@@ -77,8 +78,6 @@ and this project adheres to
 - Release workflow: pushing a `vX.Y.Z` tag (`task release:tag`) tests it
   under every supported Python, builds, publishes to PyPI and creates the
   GitHub release. It can also be run by hand for an existing tag.
-
-### Changed
 
 ### Fixed
 
