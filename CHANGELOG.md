@@ -16,6 +16,14 @@ and this project adheres to
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.3.0] - 2026-12-05
+
+### Added
+
 - `bump` accepts several parts, applied in order: `bump minor a` takes
   1.0b2 to 1.1a1, and `bump patch dev` takes 1.0 to 1.0.1.dev1.
 - `py.typed` marker (PEP 561) and the `Typing :: Typed` classifier, so type
