@@ -21,6 +21,12 @@ and this project adheres to
 - Split `get_command`, `Version.set` and `Version` part clearing, and the
   `--version` lookup into smaller helpers so every function in `src/` has a
   cyclomatic and cognitive complexity of at most 5. No behavior change.
+- Complexity limit of 5 is now enforced for all project Python code:
+  `metrics:complexity` fails on any function above 5 (radon cyclomatic for
+  `src/`, `scripts/`, and `taskfiles/helpers/`; complexipy cognitive for those
+  plus `tests/`, no longer excluding `clibones/`), and ruff's `C901` uses
+  `max-complexity = 5`. The dev scripts and Taskfile helpers were refactored
+  to meet it, with no behavior change.
 - Removed the unused `sphinx` optional dependencies (furo, myst-parser,
   sphinx, sphinx-autodoc-typehints, sphinx-copybutton) and the matching
   Poetry group; documentation is built solely with Zensical.

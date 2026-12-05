@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import shutil
 import sys
@@ -27,6 +28,88 @@ if TYPE_CHECKING:
 SUPPRESS = argparse.SUPPRESS
 
 
+_BOOLEAN_ACTIONS = ("store_true", "store_false")
+
+
+def _has_text(value: Any) -> bool:
+    """Return True if value is neither empty nor whitespace only."""
+    return value != "" and not str.isspace(value)
+
+
+def _quote(value: Any) -> str:
+    """Quote strings, convert other values with str()."""
+    return f"'{value}'" if isinstance(value, str) else str(value)
+
+
+def _is_positional(args: tuple[Any, ...]) -> bool:
+    """Positional: no name at all, or a single name not starting with '-'."""
+    if len(args) == 0:
+        return True
+    if len(args) != 1:
+        return False
+    return isinstance(args[0], str) and not args[0].startswith("-")
+
+
+def _is_boolean_action(argument: dict[str, Any]) -> bool:
+    """Return True if the argument uses a store_true/store_false action."""
+    return "action" in argument and argument["action"] in _BOOLEAN_ACTIONS
+
+
+def _value_name(argument: dict[str, Any]) -> str | None:
+    """Return the displayed value name of an option (metavar or DEST), if any."""
+    if "metavar" in argument:
+        return f"{argument['metavar']}"
+    if "dest" in argument:
+        return str(argument["dest"].upper())
+    return None
+
+
+def _option_usage(option: dict[str, Any]) -> str:
+    """Format an option for the usage line."""
+    flags = str.join("|", option["flags"])
+    if _is_boolean_action(option):
+        return f"[{flags}]"
+    value_name = _value_name(option)
+    if value_name is None:
+        return f"[{flags}]"
+    return f"[{flags} {value_name}]"
+
+
+def _option_left(option: dict[str, Any]) -> str:
+    """Format the left side (flags with value name) of an option for help."""
+    if _is_boolean_action(option):
+        return str.join(", ", option["flags"])
+    value_name = _value_name(option)
+    if value_name is None:
+        return str.join(", ", option["flags"])
+    return str.join(", ", [f"{item} {value_name}" for item in option["flags"]])
+
+
+def _positional_usage(positional: dict[str, Any]) -> str:
+    """Format a positional for the usage line."""
+    if "metavar" in positional:
+        return f"{positional['metavar']}"
+    return f"{positional['name']}"
+
+
+def _join_columns(left: list[str], right: list[str], outtmp: str) -> list[str]:
+    """Combine left and right column lines using the output template."""
+    return [outtmp % pair for pair in itertools.zip_longest(left, right, fillvalue="")]
+
+
+def _wrap_lines(text: str, wrapper: textwrap.TextWrapper) -> list[str]:
+    """Wrap each line of text separately, preserving empty lines."""
+    lines: list[str] = []
+    for line in text.split("\n"):
+        lines.extend(wrapper.wrap(line) if line else [""])
+    return lines
+
+
+def _fill_lines(text: str, wrapper: textwrap.TextWrapper) -> list[str]:
+    """Fill each line of text separately, preserving empty lines."""
+    return [wrapper.fill(line) if line else "" for line in text.split("\n")]
+
+
 # ArgumentParser class providing custom help/usage output
 class CustomArgumentParser(argparse.ArgumentParser):
     # Expose argparse.SUPPRESS as a class attribute for convenience
@@ -37,11 +120,29 @@ class CustomArgumentParser(argparse.ArgumentParser):
         # At least self.positionals + self.options need to be initialized before calling
         # __init__() of parent class, as argparse.ArgumentParser.__init__() defaults to
         # 'add_help=True', which results in call of add_argument("-h", "--help", ...)
-        self.program: dict[str, Any] = {key: kwargs[key] for key in kwargs}
+        self.program: dict[str, Any] = dict(kwargs)
         self.positionals: list[dict[str, Any]] = []
         self.options: list[dict[str, Any]] = []
         self.width: int = shutil.get_terminal_size().columns or 80
         super().__init__(*args, **kwargs)
+
+    def _record_argument(self, args: tuple[Any, ...], kwargs: dict[str, Any], *, strict_dest: bool) -> None:
+        """Track an added argument in self.positionals or self.options.
+
+        Positional: argument with only one name not starting with '-' provided as
+        positional argument to method -or- no name and only a 'dest=' argument.
+        Option: argument with one or more flags starting with '-'.
+        """
+        argument: dict[str, Any] = dict(kwargs)
+        if not _is_positional(args):
+            argument["flags"] = list(args)
+            self.options.append(argument)
+            return
+        if len(args) > 0:
+            argument["name"] = args[0]
+        else:
+            argument["name"] = argument["dest"] if strict_dest else argument.get("dest", "")
+        self.positionals.append(argument)
 
     def add_argument_group(self, *args: Any, **kwargs: Any) -> argparse._ArgumentGroup:
         """Override to return a group that tracks arguments in our lists."""
@@ -51,19 +152,7 @@ class CustomArgumentParser(argparse.ArgumentParser):
 
         def wrapped_add_argument(*arg_args: Any, **arg_kwargs: Any) -> argparse.Action:
             action = original_add_argument(*arg_args, **arg_kwargs)
-            argument: dict[str, Any] = {key: arg_kwargs[key] for key in arg_kwargs}
-
-            # Positional: argument with only one name not starting with '-'
-            if len(arg_args) == 0 or (
-                len(arg_args) == 1 and isinstance(arg_args[0], str) and not arg_args[0].startswith("-")
-            ):
-                argument["name"] = arg_args[0] if (len(arg_args) > 0) else argument.get("dest", "")
-                self.positionals.append(argument)
-            else:
-                # Option: argument with flags starting with '-'
-                argument["flags"] = list(arg_args)
-                self.options.append(argument)
-
+            self._record_argument(arg_args, arg_kwargs, strict_dest=False)
             return action
 
         group.add_argument = wrapped_add_argument  # type: ignore[method-assign]
@@ -71,77 +160,63 @@ class CustomArgumentParser(argparse.ArgumentParser):
 
     def add_argument(self, *args: Any, **kwargs: Any) -> argparse.Action:
         action = super().add_argument(*args, **kwargs)
-        argument: dict[str, Any] = {key: kwargs[key] for key in kwargs}
-
-        # Positional: argument with only one name not starting with '-' provided as
-        # positional argument to method -or- no name and only a 'dest=' argument
-        if len(args) == 0 or (len(args) == 1 and isinstance(args[0], str) and not args[0].startswith("-")):
-            argument["name"] = args[0] if (len(args) > 0) else argument["dest"]
-            self.positionals.append(argument)
-            return action
-
-        # Option: argument with one or more flags starting with '-' provided as
-        # positional arguments to method
-        argument["flags"] = list(args)
-        self.options.append(argument)
+        self._record_argument(args, kwargs, strict_dest=True)
         return action
+
+    def _column_widths(self, lmaxlen: int, spacing: int) -> tuple[int, int]:
+        """Determine widths for left and right columns.
+
+        Limit width of left part to a maximum of self.width / 2 - spacing. Use
+        max() to prevent negative values.
+        """
+        lwidth = lmaxlen
+        rwidth = max(0, self.width - lwidth - spacing)
+        if lwidth > int(self.width / 2) - spacing:
+            lwidth = max(0, int(self.width / 2) - spacing)
+            rwidth = int(self.width / 2)
+        return lwidth, rwidth
+
+    def _program_text(self, key: str) -> str | None:
+        """Return program[key] if present and not blank, else None."""
+        if key in self.program and _has_text(self.program[key]):
+            return str(self.program[key])
+        return None
+
+    def _format_user_usage(self) -> str:
+        """Format the user-defined usage message."""
+        prefix = "Usage: "
+        wrapper = textwrap.TextWrapper(width=self.width)
+        wrapper.initial_indent = prefix
+        wrapper.subsequent_indent = len(prefix) * " "
+        if not _has_text(self.program["usage"]):
+            return wrapper.fill("No usage information available")
+        return wrapper.fill(self.program["usage"])
+
+    def _prog_name(self) -> str:
+        """Determine the program name to display in the usage message."""
+        prog = self._program_text("prog")
+        if prog is not None:
+            return prog
+        if _has_text(sys.argv[0]):
+            return os.path.basename(sys.argv[0])
+        return "script.py"
 
     def format_usage(self) -> str:
         # Use user-defined usage message
         if "usage" in self.program:
-            prefix = "Usage: "
-            wrapper = textwrap.TextWrapper(width=self.width)
-            wrapper.initial_indent = prefix
-            wrapper.subsequent_indent = len(prefix) * " "
-            if self.program["usage"] == "" or str.isspace(self.program["usage"]):
-                return wrapper.fill("No usage information available")
-            return wrapper.fill(self.program["usage"])
+            return self._format_user_usage()
 
-        # Generate usage message from known arguments
-        output: list[str] = []
-
-        # Determine what to display left and right, determine string length for left
-        # and right
+        # Generate usage message from known arguments: determine what to display
+        # left and right
         left1: str = "Usage: "
-        left2: str = (
-            self.program["prog"]
-            if ("prog" in self.program and self.program["prog"] != "" and not str.isspace(self.program["prog"]))
-            else os.path.basename(sys.argv[0])
-            if (len(sys.argv[0]) > 0 and sys.argv[0] != "" and not str.isspace(sys.argv[0]))
-            else "script.py"
-        )
-        llen: int = len(left1) + len(left2)
-        arglist: list[str] = []
-        for option in self.options:
-            # arglist += [ "[%s]" % item if ("action" in option and (option["action"] == "store_true"
-            # or option["action"] == "store_false")) else "[%s %s]" % (item, option["metavar"])
-            # if ("metavar" in option) else "[%s %s]" % (item, option["dest"].upper())
-            # if ("dest" in option) else "[%s]" % item for item in option["flags"] ]
-            flags = str.join("|", option["flags"])
-            arglist += [
-                f"[{flags}]"
-                if ("action" in option and (option["action"] == "store_true" or option["action"] == "store_false"))
-                else f"[{flags} {option['metavar']}]"
-                if ("metavar" in option)
-                else f"[{flags} {option['dest'].upper()}]"
-                if ("dest" in option)
-                else f"[{flags}]"
-            ]
-        for positional in self.positionals:
-            arglist += [f"{positional['metavar']}" if ("metavar" in positional) else f"{positional['name']}"]
+        left2: str = self._prog_name()
+        arglist: list[str] = [_option_usage(option) for option in self.options]
+        arglist += [_positional_usage(positional) for positional in self.positionals]
         right: str = str.join(" ", arglist)
-        # rlen: int = len(right)
 
-        # Determine width for left and right parts based on string lengths, define
-        # output template. Limit width of left part to a maximum of self.width / 2.
-        # Use max() to prevent negative values. -1: trailing space (spacing between
-        # left and right parts), see template
-        lwidth: int = llen
-        rwidth: int = max(0, self.width - lwidth - 1)
-        if lwidth > int(self.width / 2) - 1:
-            lwidth = max(0, int(self.width / 2) - 1)
-            rwidth = int(self.width / 2)
-        # outtmp = "%-" + str(lwidth) + "s %-" + str(rwidth) + "s"
+        # Determine width for left and right parts, define output template.
+        # -1: trailing space (spacing between left and right parts), see template
+        lwidth, rwidth = self._column_widths(len(left1) + len(left2), 1)
         outtmp: str = "%-" + str(lwidth) + "s %s"
 
         # Wrap text for left and right parts, split into separate lines
@@ -149,54 +224,41 @@ class CustomArgumentParser(argparse.ArgumentParser):
         wrapper.initial_indent = left1
         wrapper.subsequent_indent = len(left1) * " "
         left: list[str] = wrapper.wrap(left2)
-        wrapper = textwrap.TextWrapper(width=rwidth)
-        right_wrapped: list[str] = wrapper.wrap(right)
+        right_wrapped: list[str] = textwrap.TextWrapper(width=rwidth).wrap(right)
 
-        # Add usage message to output
-        for i in range(0, max(len(left), len(right_wrapped))):
-            left_: str = left[i] if (i < len(left)) else ""
-            right_: str = right_wrapped[i] if (i < len(right_wrapped)) else ""
-            output.append(outtmp % (left_, right_))
-
-        # Return output as single string
-        return str.join("\n", output)
+        # Return usage message as single string
+        return str.join("\n", _join_columns(left, right_wrapped, outtmp))
 
     def _format_argument_left(self, argument: dict[str, Any]) -> str:
         """Format the left side (flags/name) of an argument."""
-        if "flags" in argument:  # Option
-            if "action" in argument and (argument["action"] == "store_true" or argument["action"] == "store_false"):
-                return str.join(", ", argument["flags"])
-            return str.join(
-                ", ",
-                [
-                    f"{item} {argument['metavar']}"
-                    if ("metavar" in argument)
-                    else f"{item} {argument['dest'].upper()}"
-                    if ("dest" in argument)
-                    else item
-                    for item in argument["flags"]
-                ],
-            )
-        # Positional
-        return str(argument["metavar"]) if ("metavar" in argument) else str(argument["name"])
+        if "flags" not in argument:  # Positional
+            return str(argument["metavar"]) if ("metavar" in argument) else str(argument["name"])
+        return _option_left(argument)
 
     def _format_argument_right(self, argument: dict[str, Any]) -> str:
         """Format the right side (help text) of an argument."""
-        right = ""
-        if "help" in argument and argument["help"] != "" and not str.isspace(argument["help"]):
-            right += argument["help"]
-        else:
-            right += "No help available"
-        if "choices" in argument and len(argument["choices"]) > 0:
-            right += " (choices: {})".format(
-                str.join(", ", (f"'{item}'" if isinstance(item, str) else str(item) for item in argument["choices"]))
-            )
-        if "default" in argument and argument["default"] != argparse.SUPPRESS:
-            default_value = (
-                f"'{argument['default']}'" if isinstance(argument["default"], str) else str(argument["default"])
-            )
-            right += f" (default: {default_value})"
-        return right
+        return self._help_text(argument) + self._choices_text(argument) + self._default_text(argument)
+
+    @staticmethod
+    def _help_text(argument: dict[str, Any]) -> str:
+        """Return the help text of an argument or a placeholder."""
+        if "help" in argument and _has_text(argument["help"]):
+            return str(argument["help"])
+        return "No help available"
+
+    @staticmethod
+    def _choices_text(argument: dict[str, Any]) -> str:
+        """Return the choices suffix of an argument, if any."""
+        if "choices" not in argument or len(argument["choices"]) == 0:
+            return ""
+        return " (choices: {})".format(str.join(", ", (_quote(item) for item in argument["choices"])))
+
+    @staticmethod
+    def _default_text(argument: dict[str, Any]) -> str:
+        """Return the default suffix of an argument, if any."""
+        if "default" not in argument or argument["default"] == argparse.SUPPRESS:
+            return ""
+        return f" (default: {_quote(argument['default'])})"
 
     def _prepare_arguments_for_display(self) -> tuple[int, int]:
         """Prepare all arguments with left/right formatting and return max lengths."""
@@ -215,26 +277,18 @@ class CustomArgumentParser(argparse.ArgumentParser):
         rwrapper = textwrap.TextWrapper(width=rwidth)
         for argument in self.positionals + self.options:
             argument["left"] = lwrapper.wrap(argument["left"])
-            right_lines: list[str] = []
-            for line in argument["right"].split("\n"):
-                if line:
-                    right_lines.extend(rwrapper.wrap(line))
-                else:
-                    right_lines.append("")
-            argument["right"] = right_lines
+            argument["right"] = _wrap_lines(argument["right"], rwrapper)
 
     def _add_arguments_to_output(
         self, output: list[str], arguments: list[dict[str, Any]], title: str, outtmp: str
     ) -> None:
         """Add formatted arguments to output list."""
-        if len(arguments) > 0:
-            output.append("")
-            output.append(title)
-            for argument in arguments:
-                for i in range(0, max(len(argument["left"]), len(argument["right"]))):
-                    left = argument["left"][i] if (i < len(argument["left"])) else ""
-                    right = argument["right"][i] if (i < len(argument["right"])) else ""
-                    output.append(outtmp % (left, right))
+        if len(arguments) == 0:
+            return
+        output.append("")
+        output.append(title)
+        for argument in arguments:
+            output.extend(_join_columns(argument["left"], argument["right"], outtmp))
 
     def format_help(self) -> str:
         output: list[str] = []
@@ -244,21 +298,14 @@ class CustomArgumentParser(argparse.ArgumentParser):
         output.append(self.format_usage())
 
         # Add description if present
-        if (
-            "description" in self.program
-            and self.program["description"] != ""
-            and not str.isspace(self.program["description"])
-        ):
+        description = self._program_text("description")
+        if description is not None:
             output.append("")
-            output.append(dewrapper.fill(self.program["description"]))
+            output.append(dewrapper.fill(description))
 
         # Prepare arguments and calculate widths
-        lmaxlen, rmaxlen = self._prepare_arguments_for_display()
-        lwidth = lmaxlen
-        rwidth = max(0, self.width - lwidth - 4)
-        if lwidth > int(self.width / 2) - 4:
-            lwidth = max(0, int(self.width / 2) - 4)
-            rwidth = int(self.width / 2)
+        lmaxlen, _rmaxlen = self._prepare_arguments_for_display()
+        lwidth, rwidth = self._column_widths(lmaxlen, 4)
         outtmp = "  %-" + str(lwidth) + "s  %s"
 
         # Wrap text for display
@@ -269,13 +316,10 @@ class CustomArgumentParser(argparse.ArgumentParser):
         self._add_arguments_to_output(output, self.options, "Options:", outtmp)
 
         # Add epilog if present
-        if "epilog" in self.program and self.program["epilog"] != "" and not str.isspace(self.program["epilog"]):
+        epilog = self._program_text("epilog")
+        if epilog is not None:
             output.append("")
-            for line in self.program["epilog"].split("\n"):
-                if line:
-                    output.append(dewrapper.fill(line))
-                else:
-                    output.append("")
+            output.extend(_fill_lines(epilog, dewrapper))
 
         return str.join("\n", output)
 

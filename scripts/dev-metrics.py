@@ -22,7 +22,9 @@ import re
 import subprocess
 import sys
 import tomllib
+from argparse import Namespace
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from textwrap import dedent
@@ -160,16 +162,30 @@ def detect_package_name(src_paths: list[Path]) -> str:
     3. Fallback to "appimage_updater"
     """
     # Look for package directories (containing __init__.py) in src_path
-    packages = []
-    for src_path in src_paths:
-        if src_path.exists():
-            packages.extend([d.name for d in src_path.iterdir() if d.is_dir() and (d / "__init__.py").exists()])
+    packages = [name for src_path in src_paths for name in _package_names_in(src_path)]
 
     # If exactly one package, use it
     if len(packages) == 1:
         return packages[0]
 
     # Otherwise, use snake_case of project name from pyproject.toml
+    return _project_name_from_pyproject()
+
+
+def _is_package_dir(path: Path) -> bool:
+    """Return True if path is a directory containing __init__.py."""
+    return path.is_dir() and (path / "__init__.py").exists()
+
+
+def _package_names_in(src_path: Path) -> list[str]:
+    """Return the names of package directories directly under src_path."""
+    if not src_path.exists():
+        return []
+    return [d.name for d in src_path.iterdir() if _is_package_dir(d)]
+
+
+def _project_name_from_pyproject() -> str:
+    """Return snake_case of project.name from pyproject.toml, or a fallback."""
     try:
         with open("pyproject.toml", "rb") as f:
             data = tomllib.load(f)
@@ -215,43 +231,46 @@ def gather_complexity_metrics(config: MetricsConfig) -> ComplexityMetrics:
         if result.returncode != 0:
             return metrics
 
-        data = json.loads(result.stdout)
-
-        # Calculate metrics
-        file_complexities = []
-        file_code_paths = []
-        total_code_paths = 0
-
-        for filepath, blocks in data.items():
-            if not blocks:
-                continue
-            max_complexity = max(block.get("complexity", 0) for block in blocks)
-            file_complexities.append((filepath, max_complexity))
-
-            file_total = sum(block.get("complexity", 0) for block in blocks)
-            file_code_paths.append(file_total)
-            total_code_paths += file_total
-
-        file_complexities.sort(key=lambda x: x[1], reverse=True)
-
-        avg_paths_per_file = total_code_paths / len(file_code_paths) if file_code_paths else 0
-        max_paths_in_file = max(file_code_paths) if file_code_paths else 0
-
-        # Count files with complexity > 5 (grade B or worse)
-        # Radon grades: A=1-5, B=6-10, C=11-20, D=21-50, E=51-100, F=100+
-        files_high_cc = sum(1 for _, complexity in file_complexities if complexity > 5)
-
-        metrics.top5_complex = file_complexities[:5]
-        metrics.total_paths = total_code_paths
-        metrics.avg_paths = avg_paths_per_file
-        metrics.max_paths = max_paths_in_file
-        metrics.files_high_cc = files_high_cc
-        metrics.all_complexities = dict(file_complexities)
+        _populate_complexity_metrics(metrics, json.loads(result.stdout))
 
     except Exception as e:
         output(f"{Colors.YELLOW}Error calculating complexity: {e}{Colors.NC}")
 
     return metrics
+
+
+def _file_complexity_stats(data: dict[str, Any]) -> tuple[list[tuple[str, int]], list[int]]:
+    """Return per-file (path, max complexity) pairs and per-file total code paths."""
+    file_complexities: list[tuple[str, int]] = []
+    file_code_paths: list[int] = []
+    for filepath, blocks in data.items():
+        if not blocks:
+            continue
+        complexities = [block.get("complexity", 0) for block in blocks]
+        file_complexities.append((filepath, max(complexities)))
+        file_code_paths.append(sum(complexities))
+    return file_complexities, file_code_paths
+
+
+def _populate_complexity_metrics(metrics: ComplexityMetrics, data: dict[str, Any]) -> None:
+    """Fill complexity metrics from radon cc JSON data."""
+    file_complexities, file_code_paths = _file_complexity_stats(data)
+    file_complexities.sort(key=lambda x: x[1], reverse=True)
+    total_code_paths = sum(file_code_paths)
+
+    avg_paths_per_file = total_code_paths / len(file_code_paths) if file_code_paths else 0
+    max_paths_in_file = max(file_code_paths) if file_code_paths else 0
+
+    # Count files with complexity > 5 (grade B or worse)
+    # Radon grades: A=1-5, B=6-10, C=11-20, D=21-50, E=51-100, F=100+
+    files_high_cc = sum(1 for _, complexity in file_complexities if complexity > 5)
+
+    metrics.top5_complex = file_complexities[:5]
+    metrics.total_paths = total_code_paths
+    metrics.avg_paths = avg_paths_per_file
+    metrics.max_paths = max_paths_in_file
+    metrics.files_high_cc = files_high_cc
+    metrics.all_complexities = dict(file_complexities)
 
 
 def gather_source_metrics(complexity: ComplexityMetrics, config: MetricsConfig) -> SourceMetrics:
@@ -261,26 +280,49 @@ def gather_source_metrics(complexity: ComplexityMetrics, config: MetricsConfig) 
     # Load complexity exclusions
     metrics.complexity_exclusions = load_complexity_exclusions()
 
-    py_files = []
-    for src_path in config.src_paths:
-        py_files.extend(list(src_path.rglob("*.py")))
+    py_files = [f for src_path in config.src_paths for f in src_path.rglob("*.py")]
     metrics.total_files = len(py_files)
 
     # Lines per file statistics
     line_counts = [len(f.read_text().splitlines()) for f in py_files]
-    metrics.max_lines = max(line_counts) if line_counts else 0
-    metrics.avg_lines = sum(line_counts) // len(line_counts) if line_counts else 0
+    metrics.max_lines, metrics.avg_lines = _line_count_stats(line_counts)
 
     # SLOC calculation
-    for f in py_files:
-        lines = f.read_text().splitlines()
-        metrics.total_sloc += sum(1 for line in lines if line.strip() and not line.strip().startswith("#"))
+    metrics.total_sloc = _total_sloc_of_files(py_files)
 
     # Code paths from complexity
     metrics.avg_code_paths = complexity.avg_paths
     metrics.max_code_paths = complexity.max_paths
 
     # Duplication score
+    metrics.duplication_score = _duplication_score(config, metrics.duplication_score)
+
+    # Top imports
+    metrics.top_imports = _top_imports(py_files)
+
+    return metrics
+
+
+def _line_count_stats(line_counts: list[int]) -> tuple[int, int]:
+    """Return (max, integer average) of line counts, or zeros if empty."""
+    if not line_counts:
+        return 0, 0
+    return max(line_counts), sum(line_counts) // len(line_counts)
+
+
+def _count_sloc_lines(lines: list[str]) -> int:
+    """Count non-blank lines that are not comments."""
+    return sum(1 for line in lines if line.strip() and not line.strip().startswith("#"))
+
+
+def _total_sloc_of_files(files: list[Path]) -> int:
+    """Sum simple SLOC counts over files."""
+    return sum(_count_sloc_lines(f.read_text().splitlines()) for f in files)
+
+
+def _duplication_score(config: MetricsConfig, default: str) -> str:
+    """Return pylint duplicate-code score, or default if unavailable."""
+    marker = "Your code has been rated at"
     # noinspection PyBroadException
     try:
         result = run_command(
@@ -288,23 +330,34 @@ def gather_source_metrics(complexity: ComplexityMetrics, config: MetricsConfig) 
             + ["--disable=all", "--enable=duplicate-code", *_path_list_to_str_parts(config.src_paths)]
         )
         for line in result.stdout.split("\n"):
-            if "Your code has been rated at" in line:
-                metrics.duplication_score = line.split("Your code has been rated at")[1].split("/")[0].strip() + "/10"
-                break
+            if marker in line:
+                return line.split(marker)[1].split("/")[0].strip() + "/10"
     except Exception as e:
         # Duplication score is optional, continue without it
         output(f"{Colors.YELLOW}Could not calculate duplication score: {e}{Colors.NC}")
+    return default
 
-    # Top imports
-    import_counts = []
-    for f in py_files:
-        content = f.read_text()
-        count = sum(1 for line in content.splitlines() if line.startswith(("import ", "from ")))
-        import_counts.append((str(f), count))
+
+def _count_import_lines(content: str) -> int:
+    """Count lines starting with an import statement."""
+    return sum(1 for line in content.splitlines() if line.startswith(("import ", "from ")))
+
+
+def _top_imports(py_files: list[Path]) -> list[tuple[str, int]]:
+    """Return the five files with the most import lines."""
+    import_counts = [(str(f), _count_import_lines(f.read_text())) for f in py_files]
     import_counts.sort(key=lambda x: x[1], reverse=True)
-    metrics.top_imports = import_counts[:5]
+    return import_counts[:5]
 
-    return metrics
+
+def _test_search_paths(config: MetricsConfig) -> set[Path]:
+    """Return the existing test paths to search.
+
+    Every tests path is searched as-is, but only when test types are configured.
+    """
+    if not config.test_types:
+        return set()
+    return {tests_path for tests_path in config.tests_paths if tests_path.exists()}
 
 
 def gather_test_metrics(config: MetricsConfig, sloc_map: dict[str, int] | None = None) -> TestMetrics:
@@ -312,30 +365,14 @@ def gather_test_metrics(config: MetricsConfig, sloc_map: dict[str, int] | None =
     metrics = TestMetrics()
 
     # tests_path can be space-separated list of paths
-    tests_files: list[Path] = []
-    search_paths: set[Path] = set()
-    for tests_path in config.tests_paths:
-        # Apply test_type filter if specified
-        for test_type in config.test_types:
-            if tests_path.name == test_type:
-                # If test_path already ends with the test_type, use it as-is; otherwise append
-                search_path = tests_path if tests_path.name == test_type else tests_path / test_type
-            else:
-                search_path = tests_path
-
-            if search_path.exists():
-                search_paths.add(search_path)
-
-    for search_path in sorted(search_paths):
-        # Use configured test pattern
-        tests_files.extend(search_path.rglob(config.test_pattern))
+    search_paths = _test_search_paths(config)
+    # Use configured test pattern
+    tests_files = [f for search_path in sorted(search_paths) for f in search_path.rglob(config.test_pattern)]
 
     metrics.total_test_files = len(tests_files)
 
     # Test SLOC
-    for f in tests_files:
-        lines = f.read_text().splitlines()
-        metrics.total_sloc += sum(1 for line in lines if line.strip() and not line.strip().startswith("#"))
+    metrics.total_sloc = _total_sloc_of_files(tests_files)
 
     # Count test functions by type
     _count_test_functions_by_type(metrics, config)
@@ -357,22 +394,12 @@ def _get_base_test_path(config: MetricsConfig) -> Path:
 
 def _generate_test_type_mapping(config: MetricsConfig, base_test_path: Path) -> list[tuple[str, str]]:
     """Generate test type mapping from test paths or subdirectories."""
-    test_type_mapping = []
-
     # If we have multiple specific test paths, use them
-    if len(config.tests_paths) > 1 or (
-        len(config.tests_paths) == 1 and config.tests_paths[0].name in config.test_types
-    ):
-        for test_path in config.tests_paths:
-            test_type = test_path.name
-            attr_name = f"{test_type}_tests"
-            test_type_mapping.append((test_type, attr_name))
+    if _has_specific_test_paths(config):
+        test_type_mapping = [(test_path.name, f"{test_path.name}_tests") for test_path in config.tests_paths]
     # Otherwise, discover from base directory
-    elif base_test_path.exists():
-        for subdir in base_test_path.iterdir():
-            if subdir.is_dir() and not subdir.name.startswith(("_", ".")):
-                attr_name = f"{subdir.name}_tests"
-                test_type_mapping.append((subdir.name, attr_name))
+    else:
+        test_type_mapping = _discover_test_types(base_test_path)
 
     # Fallback to common test types if no subdirectories found
     if not test_type_mapping:
@@ -387,6 +414,24 @@ def _generate_test_type_mapping(config: MetricsConfig, base_test_path: Path) -> 
     return test_type_mapping
 
 
+def _has_specific_test_paths(config: MetricsConfig) -> bool:
+    """Return True if tests paths name specific test type directories."""
+    paths = config.tests_paths
+    return len(paths) > 1 or (len(paths) == 1 and paths[0].name in config.test_types)
+
+
+def _is_test_type_dir(path: Path) -> bool:
+    """Return True if path is a non-private, non-hidden directory."""
+    return path.is_dir() and not path.name.startswith(("_", "."))
+
+
+def _discover_test_types(base_test_path: Path) -> list[tuple[str, str]]:
+    """Discover test types from subdirectories of the base test directory."""
+    if not base_test_path.exists():
+        return []
+    return [(subdir.name, f"{subdir.name}_tests") for subdir in base_test_path.iterdir() if _is_test_type_dir(subdir)]
+
+
 def _get_test_function_pattern(config: MetricsConfig) -> str:
     """Extract function pattern from test_pattern (e.g., 'test_*.py' -> 'def test_')."""
     func_prefix = config.test_pattern.split("_")[0] if "_" in config.test_pattern else "test"
@@ -395,11 +440,12 @@ def _get_test_function_pattern(config: MetricsConfig) -> str:
 
 def _count_test_functions_in_dir(test_dir: Path, test_pattern: str, func_pattern: str) -> int:
     """Count test functions in a directory."""
-    count = 0
-    for f in test_dir.rglob(test_pattern):
-        content = f.read_text()
-        count += sum(1 for line in content.splitlines() if line.strip().startswith(func_pattern))
-    return count
+    return sum(_count_test_function_lines(f.read_text(), func_pattern) for f in test_dir.rglob(test_pattern))
+
+
+def _count_test_function_lines(content: str, func_pattern: str) -> int:
+    """Count lines that start (after indentation) with the test function pattern."""
+    return sum(1 for line in content.splitlines() if line.strip().startswith(func_pattern))
 
 
 def _count_test_functions_by_type(metrics: TestMetrics, config: MetricsConfig) -> None:
@@ -417,49 +463,80 @@ def _count_test_functions_by_type(metrics: TestMetrics, config: MetricsConfig) -
 
     for test_type, attr_name in test_type_mapping:
         # Only count if this test type is in the filtered list (or no filter applied)
-        if not config.test_types or test_type in filtered_test_type_names:
-            test_dir = base_test_path / test_type
-            if test_dir.exists():
-                count = _count_test_functions_in_dir(test_dir, config.test_pattern, func_pattern)
-                setattr(metrics, attr_name, count)
+        if _is_selected_test_type(test_type, config.test_types, filtered_test_type_names):
+            _set_test_type_count(metrics, attr_name, base_test_path / test_type, config.test_pattern, func_pattern)
 
     # Flat layout fallback: test files directly under the base directory
     # are counted as unit tests.
-    if base_test_path.exists():
-        for f in base_test_path.glob(config.test_pattern):
-            content = f.read_text()
-            metrics.unit_tests += sum(1 for line in content.splitlines() if line.strip().startswith(func_pattern))
+    metrics.unit_tests += _count_flat_layout_tests(base_test_path, config.test_pattern, func_pattern)
+
+
+def _is_selected_test_type(test_type: str, test_types: list[str], filtered_names: set[str]) -> bool:
+    """Return True if no test type filter is applied or test_type passes it."""
+    return not test_types or test_type in filtered_names
+
+
+def _set_test_type_count(
+    metrics: TestMetrics, attr_name: str, test_dir: Path, test_pattern: str, func_pattern: str
+) -> None:
+    """Set the test count attribute for a test type directory, if it exists."""
+    if test_dir.exists():
+        count = _count_test_functions_in_dir(test_dir, test_pattern, func_pattern)
+        setattr(metrics, attr_name, count)
+
+
+def _count_flat_layout_tests(base_test_path: Path, test_pattern: str, func_pattern: str) -> int:
+    """Count test functions in test files directly under the base directory."""
+    if not base_test_path.exists():
+        return 0
+    return sum(_count_test_function_lines(f.read_text(), func_pattern) for f in base_test_path.glob(test_pattern))
 
 
 def _collect_source_files_with_sloc(config: MetricsConfig, sloc_map: dict[str, int] | None = None) -> dict[str, int]:
     """Collect source files with their SLOC counts (only files with SLOC > 20)."""
     src_files_with_sloc: dict[str, int] = {}
     for src_path in config.src_paths:
-        for src_file in src_path.rglob("*.py"):
-            if "__pycache__" in str(src_file):
-                continue
-            # Use radon SLOC if available, otherwise fall back to simple counting
-            sloc = _calculate_file_sloc(str(src_file), sloc_map)
-            if sloc > 20:
-                src_files_with_sloc[str(Path(*src_file.parts[1:]))] = sloc
+        src_files_with_sloc.update(_source_files_with_sloc_in(src_path, sloc_map))
     return src_files_with_sloc
+
+
+def _source_files_with_sloc_in(src_path: Path, sloc_map: dict[str, int] | None) -> dict[str, int]:
+    """Collect source files under one path with SLOC > 20."""
+    found: dict[str, int] = {}
+    for src_file in src_path.rglob("*.py"):
+        if "__pycache__" in str(src_file):
+            continue
+        # Use radon SLOC if available, otherwise fall back to simple counting
+        sloc = _calculate_file_sloc(str(src_file), sloc_map)
+        if sloc > 20:
+            found[str(Path(*src_file.parts[1:]))] = sloc
+    return found
 
 
 def _extract_tested_modules(config: MetricsConfig) -> set[str]:
     """Extract module paths that are imported in test files."""
-    tested_modules = set()
+    tested_modules: set[str] = set()
     for tests_path in config.tests_paths:
-        if not tests_path.exists():
-            continue
-        for tests_file in tests_path.rglob(config.test_pattern):
-            content = tests_file.read_text()
-            # Use config.package for import matching
-            imports = re.findall(rf"from {config.package}\.(\S+) import", content)
-            imports += re.findall(rf"import {config.package}\.(\S+)", content)
-            for imp in imports:
-                module_path = imp.replace(".", "/")
-                tested_modules.add(f"{config.package}/{module_path}.py")
+        tested_modules.update(_tested_modules_under(tests_path, config))
     return tested_modules
+
+
+def _tested_modules_under(tests_path: Path, config: MetricsConfig) -> set[str]:
+    """Extract module paths imported by test files under one tests path."""
+    tested_modules: set[str] = set()
+    if not tests_path.exists():
+        return tested_modules
+    for tests_file in tests_path.rglob(config.test_pattern):
+        tested_modules.update(_modules_imported_in(tests_file.read_text(), config.package))
+    return tested_modules
+
+
+def _modules_imported_in(content: str, package: str) -> set[str]:
+    """Return module file paths of package imported in content."""
+    # Use config.package for import matching
+    imports = re.findall(rf"from {package}\.(\S+) import", content)
+    imports += re.findall(rf"import {package}\.(\S+)", content)
+    return {f"{package}/{imp.replace('.', '/')}.py" for imp in imports}
 
 
 def _filter_untested_files(
@@ -497,16 +574,17 @@ def _filter_test_paths_by_types(test_paths: list[Path], test_types: list[str]) -
     if not test_types:
         return test_paths
 
-    filtered_paths = []
-    for base_path in test_paths:
-        for test_type in test_types:
-            # Combine base path with test type subdirectory
-            full_path = base_path / test_type
-            # Only include if the directory exists
-            if full_path.exists() and full_path.is_dir():
-                filtered_paths.append(full_path)
+    return [full_path for base_path in test_paths for full_path in _existing_test_type_dirs(base_path, test_types)]
 
-    return filtered_paths
+
+def _is_existing_dir(path: Path) -> bool:
+    """Return True if path exists and is a directory."""
+    return path.exists() and path.is_dir()
+
+
+def _existing_test_type_dirs(base_path: Path, test_types: list[str]) -> list[Path]:
+    """Combine base path with each test type subdirectory, keeping existing directories."""
+    return [base_path / test_type for test_type in test_types if _is_existing_dir(base_path / test_type)]
 
 
 def gather_coverage_metrics(config: MetricsConfig, sloc_map: dict[str, int] | None = None) -> CoverageMetrics:
@@ -622,10 +700,15 @@ def _calculate_file_sloc(filepath: str, sloc_map: dict[str, int] | None = None) 
         return sloc_map.get(normalized, 0)
 
     # Fallback: simple counting (less accurate, includes docstrings)
+    return _count_file_sloc(filepath)
+
+
+def _count_file_sloc(filepath: str) -> int:
+    """Count SLOC of a file by simple line inspection, or 0 if unreadable."""
     try:
         with open(filepath, encoding="utf-8") as f:
             lines = f.readlines()
-        return sum(1 for line in lines if line.strip() and not line.strip().startswith("#"))
+        return _count_sloc_lines(lines)
     except Exception:
         return 0
 
@@ -664,38 +747,13 @@ def gather_risk_metrics(
             data = json.load(f)
 
         # Build file coverage and SLOC map from JSON
-        file_coverage = {}
-        file_sloc = {}
-        files = data.get("files", {})
-        for filepath, file_data in files.items():
-            if "__pycache__" in filepath:
-                continue
-            summary = file_data.get("summary", {})
-            percent_covered = summary.get("percent_covered", 0)
-            # Calculate actual SLOC using radon data if available
-            sloc = _calculate_file_sloc(filepath, sloc_map)
-            # Normalize path for comparison
-            normalized = filepath.replace("\\", "/")
-            file_coverage[normalized] = percent_covered
-            file_sloc[normalized] = sloc
+        file_coverage, file_sloc = _build_coverage_and_sloc_maps(data, sloc_map)
 
         # Calculate risk scores
-        ratios = []
-        for filepath, comp in complexity.all_complexities.items():
-            normalized = filepath.replace("\\", "/")
-            # Check if path starts with any of the src_paths
-            if not any(normalized.startswith(str(src_path)) for src_path in config.src_paths):
-                # Try prepending each src_path with package name
-                for src_path in config.src_paths:
-                    candidate = f"{src_path}/{config.package}/{normalized}"
-                    if candidate in file_coverage:
-                        normalized = candidate
-                        break
-
-            coverage = file_coverage.get(normalized, 0)
-            sloc = file_sloc.get(normalized, 0)
-            risk_score = comp * (100 - coverage) / 100
-            ratios.append((normalized, comp, coverage, risk_score, sloc))
+        ratios = [
+            _risk_entry(_resolve_risk_path(filepath, config, file_coverage), comp, file_coverage, file_sloc)
+            for filepath, comp in complexity.all_complexities.items()
+        ]
 
         ratios.sort(key=lambda x: x[3], reverse=True)
         metrics.high_risk_files = ratios[:5]
@@ -704,6 +762,51 @@ def gather_risk_metrics(
         output(f"{Colors.YELLOW}Error calculating risk: {e}{Colors.NC}")
 
     return metrics
+
+
+def _build_coverage_and_sloc_maps(
+    data: dict[str, Any], sloc_map: dict[str, int] | None
+) -> tuple[dict[str, Any], dict[str, int]]:
+    """Build normalized-path maps of coverage percent and SLOC from coverage JSON."""
+    file_coverage: dict[str, Any] = {}
+    file_sloc: dict[str, int] = {}
+    files = data.get("files", {})
+    for filepath, file_data in files.items():
+        if "__pycache__" in filepath:
+            continue
+        summary = file_data.get("summary", {})
+        percent_covered = summary.get("percent_covered", 0)
+        # Calculate actual SLOC using radon data if available
+        sloc = _calculate_file_sloc(filepath, sloc_map)
+        # Normalize path for comparison
+        normalized = filepath.replace("\\", "/")
+        file_coverage[normalized] = percent_covered
+        file_sloc[normalized] = sloc
+    return file_coverage, file_sloc
+
+
+def _resolve_risk_path(filepath: str, config: MetricsConfig, file_coverage: dict[str, Any]) -> str:
+    """Normalize a complexity file path so it matches coverage paths."""
+    normalized = filepath.replace("\\", "/")
+    # Check if path starts with any of the src_paths
+    if any(normalized.startswith(str(src_path)) for src_path in config.src_paths):
+        return normalized
+    # Try prepending each src_path with package name
+    for src_path in config.src_paths:
+        candidate = f"{src_path}/{config.package}/{normalized}"
+        if candidate in file_coverage:
+            return candidate
+    return normalized
+
+
+def _risk_entry(
+    normalized: str, comp: int, file_coverage: dict[str, Any], file_sloc: dict[str, int]
+) -> tuple[str, int, float, float, int]:
+    """Build a (path, complexity, coverage, risk score, SLOC) tuple."""
+    coverage = file_coverage.get(normalized, 0)
+    sloc = file_sloc.get(normalized, 0)
+    risk_score = comp * (100 - coverage) / 100
+    return (normalized, comp, coverage, risk_score, sloc)
 
 
 def gather_all_metrics(config: MetricsConfig) -> ProjectMetrics:
@@ -772,22 +875,30 @@ def report_test_metrics(metrics: TestMetrics) -> None:
     output(f"  Total SLOC: {metrics.total_sloc}")
     output("  Test breakdown:")
     # Only show test types that have counts > 0
-    if metrics.unit_tests > 0:
-        output(f"    Unit: {metrics.unit_tests}")
-    if metrics.functional_tests > 0:
-        output(f"    Functional: {metrics.functional_tests}")
-    if metrics.integration_tests > 0:
-        output(f"    Integration: {metrics.integration_tests}")
-    if metrics.e2e_tests > 0:
-        output(f"    E2E: {metrics.e2e_tests}")
-    if metrics.regression_tests > 0:
-        output(f"    Regression: {metrics.regression_tests}")
+    for label, attr_name in _TEST_BREAKDOWN_LABELS:
+        count = getattr(metrics, attr_name)
+        if count > 0:
+            output(f"    {label}: {count}")
     output("  Source files (SLOC > 20) without tests:")
-    if metrics.untested_files:
-        for filepath, sloc in metrics.untested_files:
-            output(f"    {filepath:60s} (SLOC: {sloc})")
-    else:
+    _report_untested_files(metrics.untested_files)
+
+
+_TEST_BREAKDOWN_LABELS = (
+    ("Unit", "unit_tests"),
+    ("Functional", "functional_tests"),
+    ("Integration", "integration_tests"),
+    ("E2E", "e2e_tests"),
+    ("Regression", "regression_tests"),
+)
+
+
+def _report_untested_files(untested_files: list[tuple[str, int]]) -> None:
+    """Display source files without tests."""
+    if not untested_files:
         output("    None - all significant files have tests!")
+        return
+    for filepath, sloc in untested_files:
+        output(f"    {filepath:60s} (SLOC: {sloc})")
 
 
 def report_risk_metrics(metrics: RiskMetrics) -> None:
@@ -822,27 +933,34 @@ def report_coverage_metrics(metrics: CoverageMetrics) -> None:
     if metrics.test_results:
         output(f"  {metrics.test_results}")
     output(f"  Overall coverage: {metrics.overall_coverage}")
+    _report_coverage_distribution(metrics)
 
-    if metrics.coverage_distribution:
-        output("  Coverage distribution:")
-        order = [
-            "100%",
-            "90-99%",
-            "80-89%",
-            "70-79%",
-            "60-69%",
-            "50-59%",
-            "40-49%",
-            "30-39%",
-            "20-29%",
-            "10-19%",
-            "0-9%",
-        ]
-        for range_key in order:
-            if range_key in metrics.coverage_distribution:
-                count = metrics.coverage_distribution[range_key]
-                sloc = metrics.coverage_sloc_distribution.get(range_key, 0)
-                output(f"    {range_key:8s}: {count:3d} files, {sloc:5d} SLOC")
+
+_COVERAGE_RANGE_ORDER = (
+    "100%",
+    "90-99%",
+    "80-89%",
+    "70-79%",
+    "60-69%",
+    "50-59%",
+    "40-49%",
+    "30-39%",
+    "20-29%",
+    "10-19%",
+    "0-9%",
+)
+
+
+def _report_coverage_distribution(metrics: CoverageMetrics) -> None:
+    """Display coverage distribution by range."""
+    if not metrics.coverage_distribution:
+        return
+    output("  Coverage distribution:")
+    for range_key in _COVERAGE_RANGE_ORDER:
+        if range_key in metrics.coverage_distribution:
+            count = metrics.coverage_distribution[range_key]
+            sloc = metrics.coverage_sloc_distribution.get(range_key, 0)
+            output(f"    {range_key:8s}: {count:3d} files, {sloc:5d} SLOC")
 
 
 def report_summary(metrics: ProjectMetrics) -> None:
@@ -960,23 +1078,24 @@ def _format_toml_value(value: list[str]) -> str:
     """Format a list of strings as TOML array or string."""
     if len(value) == 1:
         # Single item - check if it has spaces
-        item = value[0]
-        if " " in item:
-            # Has spaces, keep as list for clarity
-            return f'["{item}"]'
-        else:
-            # No spaces, can be a simple string
-            return f'"{item}"'
-    else:
-        # Multiple items, format as array
-        formatted_items = [f'"{item}"' for item in value]
-        if len(formatted_items) <= 3:
-            # Short list, single line
-            return f"[{', '.join(formatted_items)}]"
-        else:
-            # Long list, multi-line
-            items_str = ",\n    ".join(formatted_items)
-            return f"[\n    {items_str}\n]"
+        return _format_toml_single(value[0])
+    # Multiple items, format as array
+    formatted_items = [f'"{item}"' for item in value]
+    if len(formatted_items) <= 3:
+        # Short list, single line
+        return f"[{', '.join(formatted_items)}]"
+    # Long list, multi-line
+    items_str = ",\n    ".join(formatted_items)
+    return f"[\n    {items_str}\n]"
+
+
+def _format_toml_single(item: str) -> str:
+    """Format a single string as a TOML string, or a one-item array if it has spaces."""
+    if " " in item:
+        # Has spaces, keep as list for clarity
+        return f'["{item}"]'
+    # No spaces, can be a simple string
+    return f'"{item}"'
 
 
 def as_list(value: str | list[str] | None) -> list[str]:
@@ -1009,6 +1128,72 @@ def parse_arguments() -> tuple[MetricsConfig, bool, bool]:
     Returns:
         Tuple of (config, show_config_only)
     """
+    args = _build_parser().parse_args()
+
+    # Load config from pyproject.toml
+    pyproject_config = load_config_from_pyproject()
+
+    # Apply configuration priority: CLI args > pyproject.toml > defaults
+    config = _resolve_config(args, pyproject_config)
+
+    return config, args.show, args.persist
+
+
+def _cli_paths(values: list[str]) -> list[Path]:
+    """Convert CLI path strings to Paths."""
+    return [Path(p) for p in values]
+
+
+def _cli_value(value: Any) -> Any:
+    """Return a CLI value unchanged."""
+    return value
+
+
+# (MetricsConfig field / argparse dest, pyproject key, CLI converter, pyproject converter, default factory)
+# Resolved in order; a default factory receives the values resolved so far.
+_CONFIG_OPTIONS: tuple[
+    tuple[str, str, Callable[[Any], Any], Callable[[Any], Any], Callable[[dict[str, Any]], Any]], ...
+] = (
+    ("src_paths", "src-paths", _cli_paths, as_paths, lambda _resolved: [Path("src")]),
+    ("tests_paths", "tests-paths", _cli_paths, as_paths, lambda _resolved: [Path("tests")]),
+    ("radon_list", "radon-path", _cli_value, as_list, lambda _resolved: ["radon"]),
+    ("pylint_list", "pylint-path", _cli_value, as_list, lambda _resolved: ["pylint"]),
+    ("pytest_list", "pytest-path", _cli_value, as_list, lambda _resolved: ["pytest"]),
+    ("test_pattern", "test-pattern", _cli_value, as_str, lambda _resolved: "test_*.py"),
+    (
+        "test_types",
+        "test-type",
+        _cli_value,
+        as_list,
+        lambda _resolved: ["unit", "functional", "integration", "e2e"],
+    ),
+    ("package", "package", _cli_value, as_str, lambda resolved: detect_package_name(resolved["src_paths"])),
+    (
+        "excluded_files",
+        "excluded-files",
+        _cli_value,
+        as_list,
+        lambda _resolved: ["__init__.py", "__main__.py", "_version.py"],
+    ),
+)
+
+
+def _resolve_config(args: Namespace, pyproject_config: dict[str, str | list[str]]) -> MetricsConfig:
+    """Resolve configuration with priority: CLI args > pyproject.toml > defaults."""
+    resolved: dict[str, Any] = {}
+    for dest, key, from_cli, from_pyproject, default in _CONFIG_OPTIONS:
+        cli_value = getattr(args, dest)
+        if cli_value:
+            resolved[dest] = from_cli(cli_value)
+        elif key in pyproject_config:
+            resolved[dest] = from_pyproject(pyproject_config.get(key))
+        else:
+            resolved[dest] = default(resolved)
+    return MetricsConfig(**resolved)
+
+
+def _build_parser() -> ArgumentParser:
+    """Build the command line argument parser."""
     mapping_str = "\n".join(
         [
             "{:<17s} => {}".format(*args)
@@ -1135,103 +1320,7 @@ def parse_arguments() -> tuple[MetricsConfig, bool, bool]:
         help="Files to exclude from untested files report (default: __init__.py __main__.py _version.py)",
     )
 
-    args = parser.parse_args()
-
-    # Load config from pyproject.toml
-    pyproject_config = load_config_from_pyproject()
-
-    # Apply configuration priority: CLI args > pyproject.toml > defaults
-
-    # Source paths
-    src_paths = (
-        [Path(p) for p in args.src_paths]
-        if args.src_paths
-        else as_paths(pyproject_config.get("src-paths"))
-        if "src-paths" in pyproject_config
-        else [Path("src")]
-    )
-
-    # Test paths
-    tests_paths = (
-        [Path(p) for p in args.tests_paths]
-        if args.tests_paths
-        else as_paths(pyproject_config.get("tests-paths"))
-        if "tests-paths" in pyproject_config
-        else [Path("tests")]
-    )
-
-    # Tool paths
-    radon_list = (
-        args.radon_list
-        if args.radon_list
-        else as_list(pyproject_config.get("radon-path"))
-        if "radon-path" in pyproject_config
-        else ["radon"]
-    )
-
-    pylint_list = (
-        args.pylint_list
-        if args.pylint_list
-        else as_list(pyproject_config.get("pylint-path"))
-        if "pylint-path" in pyproject_config
-        else ["pylint"]
-    )
-
-    pytest_list = (
-        args.pytest_list
-        if args.pytest_list
-        else as_list(pyproject_config.get("pytest-path"))
-        if "pytest-path" in pyproject_config
-        else ["pytest"]
-    )
-
-    # Test configuration
-    test_pattern = (
-        args.test_pattern
-        if args.test_pattern
-        else as_str(pyproject_config.get("test-pattern"))
-        if "test-pattern" in pyproject_config
-        else "test_*.py"
-    )
-
-    test_types = (
-        args.test_types
-        if args.test_types
-        else as_list(pyproject_config.get("test-type"))
-        if "test-type" in pyproject_config
-        else ["unit", "functional", "integration", "e2e"]
-    )
-
-    # Package configuration
-    package_name = (
-        args.package
-        if args.package
-        else as_str(pyproject_config.get("package"))
-        if "package" in pyproject_config
-        else detect_package_name(src_paths)
-    )
-
-    excluded_files = (
-        args.excluded_files
-        if args.excluded_files
-        else as_list(pyproject_config.get("excluded-files"))
-        if "excluded-files" in pyproject_config
-        else ["__init__.py", "__main__.py", "_version.py"]
-    )
-
-    config = MetricsConfig(
-        src_paths=src_paths,
-        tests_paths=tests_paths,
-        radon_list=radon_list,
-        pylint_list=pylint_list,
-        pytest_list=pytest_list,
-        test_pattern=test_pattern,
-        test_types=test_types,
-        package=package_name,
-        excluded_files=excluded_files,
-    )
-
-    return config, args.show, args.persist
+    return parser
 
 
 def show_config(config: MetricsConfig) -> None:

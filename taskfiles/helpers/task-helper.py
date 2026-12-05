@@ -15,39 +15,32 @@ from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 
+_PERMISSION_BITS: tuple[tuple[int, str], ...] = (
+    (stat.S_IRUSR, "r"),
+    (stat.S_IWUSR, "w"),
+    (stat.S_IXUSR, "x"),
+    (stat.S_IRGRP, "r"),
+    (stat.S_IWGRP, "w"),
+    (stat.S_IXGRP, "x"),
+    (stat.S_IROTH, "r"),
+    (stat.S_IWOTH, "w"),
+    (stat.S_IXOTH, "x"),
+)
+
+
+def _file_kind_char(mode: int) -> str:
+    """Return the ls-style file type character for a file mode."""
+    if stat.S_ISDIR(mode):
+        return "d"
+    if stat.S_ISLNK(mode):
+        return "l"
+    return "-"
+
 
 def _mode_to_string(mode: int) -> str:
     """Convert a file mode integer to an ls-style permission string."""
-    kind = "-"
-    if stat.S_ISDIR(mode):
-        kind = "d"
-    elif stat.S_ISLNK(mode):
-        kind = "l"
-
-    perms = []
-    for who in (
-        stat.S_IRUSR,
-        stat.S_IWUSR,
-        stat.S_IXUSR,
-        stat.S_IRGRP,
-        stat.S_IWGRP,
-        stat.S_IXGRP,
-        stat.S_IROTH,
-        stat.S_IWOTH,
-        stat.S_IXOTH,
-    ):
-        if mode & who:
-            perms.append(
-                "r"
-                if who in (stat.S_IRUSR, stat.S_IRGRP, stat.S_IROTH)
-                else "w"
-                if who in (stat.S_IWUSR, stat.S_IWGRP, stat.S_IWOTH)
-                else "x"
-            )
-        else:
-            perms.append("-")
-
-    return kind + "".join(perms)
+    perms = "".join(char if mode & bit else "-" for bit, char in _PERMISSION_BITS)
+    return _file_kind_char(mode) + perms
 
 
 def _format_mtime(ts: float) -> str:

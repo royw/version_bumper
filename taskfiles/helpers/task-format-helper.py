@@ -31,19 +31,35 @@ def _iter_paths_from_spec(path_spec: str) -> Iterable[Path]:
         yield p
 
 
+def _iter_dir_files(directory: Path) -> Iterable[Path]:
+    """Yield all files below a directory, recursively."""
+    yield from (f for f in directory.rglob("*") if f.is_file())
+
+
+def _files_of_path(p: Path) -> Iterable[Path]:
+    """Return the file itself, the files below a directory, or nothing."""
+    if p.is_file():
+        return [p]
+    if p.is_dir():
+        return _iter_dir_files(p)
+    return []
+
+
 def _iter_files_from_spec(path_spec: str) -> Iterable[Path]:
     """Yield all files matching a path spec, recursing into directories."""
     for p in _iter_paths_from_spec(path_spec):
-        if p.is_file():
-            yield p
-            continue
-        if p.is_dir():
-            yield from (f for f in p.rglob("*") if f.is_file())
+        yield from _files_of_path(p)
 
 
 def _split_specs(specs: str) -> list[str]:
     """Split a whitespace-delimited string into non-empty path specs."""
     return [s for s in (specs or "").split() if s]
+
+
+def _iter_files_from_specs(specs: str) -> Iterable[Path]:
+    """Yield all files matching any of the whitespace-delimited path specs."""
+    for spec in _split_specs(specs):
+        yield from _iter_files_from_spec(spec)
 
 
 def cmd_ensure_uv_tool(path: str) -> int:
@@ -84,21 +100,15 @@ def _strip_trailing_whitespace_in_file(path: Path) -> bool:
 
 def cmd_strip_trailing_whitespace(path: str) -> int:
     """Strip trailing whitespace from all files matching the path spec."""
-    modified = 0
-    for spec in _split_specs(path):
-        for f in _iter_files_from_spec(spec):
-            if _strip_trailing_whitespace_in_file(f):
-                modified += 1
+    for f in _iter_files_from_specs(path):
+        _strip_trailing_whitespace_in_file(f)
 
     return 0
 
 
 def cmd_run_mdformat(path: str) -> int:
     """Run mdformat on all files matching the path spec."""
-    files: list[str] = []
-    for spec in _split_specs(path):
-        for f in _iter_files_from_spec(spec):
-            files.append(str(f))
+    files = [str(f) for f in _iter_files_from_specs(path)]
 
     if not files:
         return 0

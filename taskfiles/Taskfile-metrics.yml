@@ -8,6 +8,13 @@ vars:
   SRC:
     sh: python taskfiles/helpers/task-metrics-helper.py src-paths pyproject.toml
 
+  # Every function must have a complexity below 6 (cyclomatic and cognitive).
+  MAX_COMPLEXITY: 5
+  # All project Python code.  tests/ is only checked for cognitive complexity:
+  # radon counts every assert as a branch, which says nothing about test design.
+  COMPLEXITY_PATHS: src/ scripts/ taskfiles/helpers/
+  COGNITIVE_PATHS: src/ scripts/ taskfiles/helpers/ tests/
+
 tasks:
   # `task metrics` is equivalent to `task metrics:summary`
   # intentionally not using a desc:, instead the summary: task has the description and indicates it is the default task
@@ -37,26 +44,37 @@ tasks:
     silent: true
 
   complexity:
-    desc: Analyze code complexity with radon and complexipy
+    desc:
+      Check that no function exceeds the complexity limit (radon and complexipy)
     summary:
-      Reports cyclomatic and cognitive complexity for all functions and classes
+      Fails if any function or class has a cyclomatic or cognitive complexity
+      above MAX_COMPLEXITY (5).
     deps:
       - cyclomatic
       - cognitive
 
   cyclomatic:
-    desc: Analyze code complexity with radon
-    summary: Reports cyclomatic complexity for all functions and classes
+    desc: Check cyclomatic complexity with radon
+    summary:
+      Fails if any function or class has a cyclomatic complexity above
+      MAX_COMPLEXITY (5), i.e. a radon rank of B or worse.
     cmds:
-      - echo "Checking complexity..."
-      - uv run radon cc --show-complexity {{.CLI_ARGS | default .SRC}} --min B
+      - echo "Checking cyclomatic complexity (max {{.MAX_COMPLEXITY}})..."
+      - |
+        out=$(uv run radon cc --show-complexity --min B {{.CLI_ARGS | default .COMPLEXITY_PATHS}})
+        if [ -n "$out" ]; then
+          echo "$out"
+          echo "FAIL: cyclomatic complexity above {{.MAX_COMPLEXITY}}"
+          exit 1
+        fi
     silent: true
 
   cognitive:
-    desc: Analyze code complexity with complexipy
-    summary: Reports cognitive complexity for all functions and classes
+    desc: Check cognitive complexity with complexipy
+    summary:
+      Fails if any function has a cognitive complexity above MAX_COMPLEXITY (5).
     cmds:
-      - echo "Checking cognitive complexity..."
-      - uv run complexipy --failed --max-complexity-allowed 15 --exclude
-        "*/clibones/*" {{.CLI_ARGS | default .SRC}}
+      - echo "Checking cognitive complexity (max {{.MAX_COMPLEXITY}})..."
+      - uv run complexipy --failed --max-complexity-allowed {{.MAX_COMPLEXITY}}
+        {{.CLI_ARGS | default .COGNITIVE_PATHS}}
     silent: true

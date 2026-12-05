@@ -253,7 +253,10 @@ Real quick
 
 - `env:check` verifies the required tools are installed.
 - `check` runs the quality gate: emoji fix, `format`, `lint`,
-  `metrics:complexity`, and `test:parallel`.
+  `metrics:complexity`, and `test:parallel`. `metrics:complexity` fails if any
+  function in `src/`, `scripts/`, or `taskfiles/helpers/` has a cyclomatic
+  (radon) or cognitive (complexipy) complexity above 5; `tests/` is held to the
+  cognitive limit. ruff's `C901` check uses the same limit.
 - `execute-pre-commit` this is the task that pre-commit calls, so doing here too
   reduces blocked commits...
 - `build` runs `uv build` to create the wheel and sdist in `dist/`.

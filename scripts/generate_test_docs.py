@@ -15,7 +15,7 @@ import ast
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypeGuard
 
 
 class TestInfo(NamedTuple):
@@ -27,6 +27,43 @@ class TestInfo(NamedTuple):
     file_path: str
 
 
+def _is_test_function(node: ast.stmt) -> TypeGuard[ast.FunctionDef]:
+    """Return True if node is a top-level ``test_*`` function definition."""
+    return isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+
+
+def _make_test_info(class_name: str, item: ast.FunctionDef, file_path: Path) -> TestInfo:
+    """Build a TestInfo from a test function node."""
+    docstring = ast.get_docstring(item) or "No description provided."
+    # Clean up docstring - take first line only
+    docstring = docstring.split("\n")[0].strip()
+    return TestInfo(
+        class_name=class_name,
+        method_name=item.name,
+        docstring=docstring,
+        file_path=str(file_path.relative_to(Path.cwd())),
+    )
+
+
+def _tests_in_node(node: ast.stmt, module_name: str) -> list[tuple[str, ast.FunctionDef]]:
+    """Return (class_name, function) pairs for the tests defined by a module-level node."""
+    if _is_test_function(node):
+        return [(module_name, node)]
+    if isinstance(node, ast.ClassDef):
+        return [(node.name, item) for item in node.body if _is_test_function(item)]
+    return []
+
+
+def _parse_file(file_path: Path) -> ast.Module | None:
+    """Parse a Python file, printing a warning and returning None on failure."""
+    try:
+        with open(file_path, encoding="utf-8") as f:
+            return ast.parse(f.read(), filename=str(file_path))
+    except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
+        print(f"Warning: Could not parse {file_path}: {e}")
+        return None
+
+
 def extract_tests_from_file(file_path: Path) -> list[TestInfo]:
     """Extract test information from a Python test file.
 
@@ -36,37 +73,14 @@ def extract_tests_from_file(file_path: Path) -> list[TestInfo]:
     Returns:
         List of TestInfo objects
     """
+    tree = _parse_file(file_path)
+    if tree is None:
+        return []
+
     tests: list[TestInfo] = []
-
-    try:
-        with open(file_path, encoding="utf-8") as f:
-            tree = ast.parse(f.read(), filename=str(file_path))
-    except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
-        print(f"Warning: Could not parse {file_path}: {e}")
-        return tests
-
-    def add_test(class_name: str, item: ast.FunctionDef) -> None:
-        docstring = ast.get_docstring(item) or "No description provided."
-        # Clean up docstring - take first line only
-        docstring = docstring.split("\n")[0].strip()
-        tests.append(
-            TestInfo(
-                class_name=class_name,
-                method_name=item.name,
-                docstring=docstring,
-                file_path=str(file_path.relative_to(Path.cwd())),
-            )
-        )
-
-    module_name = file_path.stem
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
-            add_test(module_name, node)
-        elif isinstance(node, ast.ClassDef):
-            for item in node.body:
-                if isinstance(item, ast.FunctionDef) and item.name.startswith("test_"):
-                    add_test(node.name, item)
-
+        for class_name, item in _tests_in_node(node, file_path.stem):
+            tests.append(_make_test_info(class_name, item, file_path))
     return tests
 
 

@@ -38,6 +38,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -61,17 +62,35 @@ def _iter_paths_from_spec(path_spec: str) -> Iterable[Path]:
         yield p
 
 
+def _iter_dir_files(directory: Path) -> Iterable[Path]:
+    """Yield all files below a directory, recursively."""
+    yield from (f for f in directory.rglob("*") if f.is_file())
+
+
+def _files_of_path(p: Path) -> Iterable[Path]:
+    """Return the file itself, the files below a directory, or nothing."""
+    if p.is_file():
+        return [p]
+    if p.is_dir():
+        return _iter_dir_files(p)
+    return []
+
+
 def _iter_files_from_spec(path_spec: str) -> Iterable[Path]:
     """Yield files matching `path_spec`.
 
     If the spec resolves to a directory, yields all files under it.
     """
     for p in _iter_paths_from_spec(path_spec):
-        if p.is_file():
-            yield p
-            continue
-        if p.is_dir():
-            yield from (f for f in p.rglob("*") if f.is_file())
+        yield from _files_of_path(p)
+
+
+def _read_text_lenient(path: Path) -> str | None:
+    """Read a file as UTF-8 ignoring decode errors; return None on OSError."""
+    try:
+        return path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
 
 
 def _out(line: str) -> None:
@@ -105,6 +124,21 @@ def _replace_emojis_in_file(path: Path, replacements: dict[str, str]) -> bool:
     return True
 
 
+def _line_has_any(line: str, needles: list[str]) -> bool:
+    """Return True if any of `needles` occurs in `line`."""
+    return any(n in line for n in needles)
+
+
+def _emoji_lines_in_file(path: Path, emojis: list[str]) -> list[tuple[int, str]]:
+    """Return (lineno, line) pairs for lines of `path` containing any of `emojis`."""
+    if not path.is_file():
+        return []
+    text = _read_text_lenient(path)
+    if text is None:
+        return []
+    return [(i, line) for i, line in enumerate(text.splitlines(), start=1) if _line_has_any(line, emojis)]
+
+
 def _search_emojis_in_files(emojis: list[str], files: Iterable[Path]) -> bool:
     """Search for any of `emojis` in `files`.
 
@@ -112,17 +146,9 @@ def _search_emojis_in_files(emojis: list[str], files: Iterable[Path]) -> bool:
     """
     found = False
     for path in files:
-        if not path.is_file():
-            continue
-        try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-
-        for i, line in enumerate(text.splitlines(), start=1):
-            if any(e in line for e in emojis):
-                _out(f"{path}:{i}:{line}")
-                found = True
+        for i, line in _emoji_lines_in_file(path, emojis):
+            _out(f"{path}:{i}:{line}")
+            found = True
     return found
 
 
@@ -131,18 +157,21 @@ def _find_needle_in_text(text: str, needle: str) -> list[tuple[int, str]]:
     return [(i, line) for i, line in enumerate(text.splitlines(), start=1) if needle in line]
 
 
+def _find_needle_in_py_file(f: Path, needle: str) -> list[tuple[int, str]]:
+    """Return (lineno, line) pairs for needle in `f` if it is a readable .py file."""
+    if f.suffix != ".py":
+        return []
+    text = _read_text_lenient(f)
+    if text is None:
+        return []
+    return _find_needle_in_text(text, needle)
+
+
 def _find_needle_in_py_files(path: str, needle: str) -> list[tuple[Path, int, str]]:
     """Return (file, lineno, line) tuples for every occurrence of needle in .py files."""
     matches: list[tuple[Path, int, str]] = []
     for f in _iter_files_from_spec(path):
-        if f.suffix != ".py":
-            continue
-        try:
-            text = f.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        for lineno, line in _find_needle_in_text(text, needle):
-            matches.append((f, lineno, line))
+        matches.extend((f, lineno, line) for lineno, line in _find_needle_in_py_file(f, needle))
     return matches
 
 
@@ -176,6 +205,27 @@ def _init_py_has_code(tree: ast.AST) -> bool:
     return False
 
 
+_INIT_PY_VIOLATION_COMMENT = "# NOTE: Project standard violation - no code in __init__.py files"
+
+
+def _read_init_py(f: Path) -> str | None:
+    """Return the content of a non-empty __init__.py, or None if empty or unreadable."""
+    try:
+        if f.stat().st_size == 0:
+            return None
+        return f.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def _report_init_py_code(f: Path, has_documented_violation: bool) -> None:
+    """Report an __init__.py file that contains code."""
+    if has_documented_violation:
+        _out(f"WARN: {f} contains documented code violation")
+    else:
+        _err(f"FAIL: {f} contains undocumented code beyond docstrings")
+
+
 def _check_single_init_py(f: Path) -> tuple[bool, bool]:
     """Return (is_clean, has_documented_violation) for the __init__.py file.
 
@@ -187,16 +237,12 @@ def _check_single_init_py(f: Path) -> tuple[bool, bool]:
             - is_clean: True if file is empty or docstring-only
             - has_documented_violation: True if file contains the documented violation comment
     """
-    try:
-        if f.stat().st_size == 0:
-            return True, False
-        content = f.read_text(encoding="utf-8")
-    except OSError:
+    content = _read_init_py(f)
+    if content is None:
         return True, False
 
     # Check for documented violation comment
-    violation_comment = "# NOTE: Project standard violation - no code in __init__.py files"
-    has_documented_violation = violation_comment in content
+    has_documented_violation = _INIT_PY_VIOLATION_COMMENT in content
 
     try:
         tree = ast.parse(content)
@@ -204,13 +250,18 @@ def _check_single_init_py(f: Path) -> tuple[bool, bool]:
         _err(f"ERROR: {f} has syntax error: {e}")
         return False, has_documented_violation
 
-    if _init_py_has_code(tree):
-        if has_documented_violation:
-            _out(f"WARN: {f} contains documented code violation")
-        else:
-            _err(f"FAIL: {f} contains undocumented code beyond docstrings")
-        return False, has_documented_violation
-    return True, has_documented_violation
+    if not _init_py_has_code(tree):
+        return True, has_documented_violation
+    _report_init_py_code(f, has_documented_violation)
+    return False, has_documented_violation
+
+
+def _classify_init_py(f: Path) -> str:
+    """Classify an __init__.py file as "clean", "warning" or "error"."""
+    is_clean, has_documented_violation = _check_single_init_py(f)
+    if is_clean:
+        return "clean"
+    return "warning" if has_documented_violation else "error"
 
 
 def _count_init_py_violations(path: str) -> tuple[int, int]:
@@ -219,19 +270,17 @@ def _count_init_py_violations(path: str) -> tuple[int, int]:
     Returns:
         tuple: (errors, warnings)
     """
-    errors = 0
-    warnings = 0
+    counts = Counter(_classify_init_py(f) for f in _iter_files_from_spec(path) if f.name == "__init__.py")
+    return counts["error"], counts["warning"]
 
-    for f in _iter_files_from_spec(path):
-        if f.name == "__init__.py":
-            is_clean, has_documented_violation = _check_single_init_py(f)
-            if not is_clean:
-                if has_documented_violation:
-                    warnings += 1
-                else:
-                    errors += 1
 
-    return errors, warnings
+def _report_init_py_summary(errors: int, warnings: int) -> None:
+    """Print the summary lines for __init__.py violations."""
+    if errors > 0:
+        _out(f"FAIL Found {errors} __init__.py file(s) with undocumented code violations")
+
+    if warnings > 0:
+        _out(f"WARN Found {warnings} __init__.py file(s) with documented code violations")
 
 
 def cmd_check_init_py_clean(path: str) -> int:
@@ -240,15 +289,12 @@ def cmd_check_init_py_clean(path: str) -> int:
 
     errors, warnings = _count_init_py_violations(path)
 
-    if errors == 0 and warnings == 0:
+    # Both counts are non-negative, so a zero sum means no violations at all
+    if errors + warnings == 0:
         _out("PASS All __init__.py files are clean (docstrings only)")
         return 0
 
-    if errors > 0:
-        _out(f"FAIL Found {errors} __init__.py file(s) with undocumented code violations")
-
-    if warnings > 0:
-        _out(f"WARN Found {warnings} __init__.py file(s) with documented code violations")
+    _report_init_py_summary(errors, warnings)
 
     # Return non-zero only for errors, not warnings
     return 1 if errors > 0 else 0
@@ -281,27 +327,27 @@ def cmd_fix_emojis(path: str) -> int:
     return 0
 
 
+def _configured_emojis() -> list[str]:
+    """Return the emojis (map keys) configured in EMOJI_REPLACEMENTS_MAP."""
+    emoji_map_value = os.environ.get("EMOJI_REPLACEMENTS_MAP", "")
+    replacements = _parse_emoji_map(emoji_map_value)
+    return [e for e in replacements if e]
+
+
 def cmd_check_emojis(path: str) -> int:
     """Implementation for `check-emojis` subcommand.
 
     Uses EMOJI_REPLACEMENTS_MAP to determine which emojis to search for (the map
     keys). Exits non-zero if any of the configured emojis are found.
     """
-    emoji_map_value = os.environ.get("EMOJI_REPLACEMENTS_MAP", "")
-    replacements = _parse_emoji_map(emoji_map_value)
-    emojis = [e for e in replacements if e]
+    emojis = _configured_emojis()
     if not emojis:
         return 0
 
-    emoji_found = False
-
-    if _search_emojis_in_files(emojis, _iter_files_from_spec(path)):
-        _out(f"FAIL Emojis found in {path}")
-        emoji_found = True
-
-    if not emoji_found:
+    if not _search_emojis_in_files(emojis, _iter_files_from_spec(path)):
         return 0
 
+    _out(f"FAIL Emojis found in {path}")
     _out("FAIL Emoji check failed - emojis found in codebase")
     return 1
 
