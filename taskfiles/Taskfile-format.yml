@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2024 Roy Wright
+# SPDX-FileCopyrightText: 2026 Roy Wright
 #
 # SPDX-License-Identifier: MIT
 
@@ -46,7 +47,9 @@ tasks:
       blacken-docs
     summary: Runs blacken-docs on all tracked markdown and Python files
     cmds:
+      # --line-length matches ruff, which also formats code blocks in markdown
       - git ls-files -z -- "*.md" "*.py" | xargs -0 uv run blacken-docs
+        --line-length 119
     silent: true
 
   tests:

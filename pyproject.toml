@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2024 Roy Wright
+# SPDX-FileCopyrightText: 2026 Roy Wright
 #
 # SPDX-License-Identifier: MIT
 
@@ -48,7 +49,8 @@ requires-python = ">=3.11"
 # pyproject.toml to the file which contains the license for the project. Tools MUST assume the file’s
 # encoding is UTF-8. The text key has a string value which is the license of the project. These keys are
 # mutually exclusive, so a tool MUST raise an error if the metadata specifies both keys.
-license = {file = "LICENSES/MIT.txt"}
+license = "MIT"
+license-files = ["LICENSES/MIT.txt"]
 
 # TOML type: Array of inline tables with string keys and values
 # The people or organizations considered to be the “authors” of the project. The exact meaning is open to
@@ -80,7 +82,6 @@ classifiers = [
   "Development Status :: 2 - Pre-Alpha",
   "Environment :: Console",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
   "Natural Language :: English",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
@@ -222,6 +223,10 @@ uuid = "1.30"
 # By default, dependencies are not allowed to define direct references.
 # To disable this check, set allow-direct-references to true
 allow-direct-references = true
+
+[tool.hatch.build.targets.sdist]
+# only the files needed to build and test the package, not local notes, reports or caches
+only-include = ["src", "tests", "LICENSES", "README.md", "CHANGELOG.md", "pyproject.toml"]
 
 #[tool.hatch.build]
 # build output directory, defaults to "dist"

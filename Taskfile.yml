@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2024 Roy Wright
+# SPDX-FileCopyrightText: 2026 Roy Wright
 #
 # SPDX-License-Identifier: MIT
 
@@ -215,8 +216,10 @@ tasks:
         sh: uv run toml get --toml-path pyproject.toml 'tool.taskfile.reuse'
     cmds:
       # add any missing copyrights
-      - git diff --name-only --cached | xargs -I {} uv run reuse annotate -c
-        "$(git config --get user.name)" "{}"
+      # (not deleted files, nor py.typed which must stay empty, see REUSE.toml)
+      - git diff --name-only --cached --diff-filter=d | grep -v 'py\.typed$' |
+        xargs -I {} uv run reuse annotate --skip-unrecognised -c "$(git config
+        --get user.name)" "{}"
       # create software bill of materials
       - uv run reuse spdx -o reuse.spdx
     status:
